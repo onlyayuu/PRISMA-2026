@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Login - PRISMA-2026{% endblock %}
+{% block content %}
+  <h1>PRISMA-2026</h1>
+  <h2>Login (super_admin)</h2>
+  <form method="post" action="{{ url_for('index') }}">
+    <label>Username: <input type="text" name="username" required></label><br>
+    <label>Password: <input type="password" name="password" required></label><br>
+    <button type="submit">Masuk</button>
+  </form>
+{% endblock %}
