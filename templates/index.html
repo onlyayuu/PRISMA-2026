@@ -1,11 +1,99 @@
-{% extends "base.html" %}
-{% block title %}Login - PRISMA-2026{% endblock %}
-{% block content %}
-  <h1>PRISMA-2026</h1>
-  <h2>Login (super_admin)</h2>
-  <form method="post" action="{{ url_for('index') }}">
-    <label>Username: <input type="text" name="username" required></label><br>
-    <label>Password: <input type="password" name="password" required></label><br>
-    <button type="submit">Masuk</button>
-  </form>
-{% endblock %}
+<!doctype html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Login - PRISMA-2026</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='sty.css') }}">
+  <style>
+    .login{display:grid;grid-template-columns:1.1fr 1fr;min-height:100vh}
+    .login-side{position:relative;background:linear-gradient(160deg,#0D1B2A 0%,#1B263B 45%,#415A77 100%);color:#F4F1DE;padding:48px;display:flex;flex-direction:column;justify-content:center;gap:22px}
+    .login-side::after{content:"";position:absolute;left:0;right:0;bottom:0;height:8px;background:linear-gradient(90deg,#778D7A 0 34% 67%,#F4F1DE 67% 100%)}
+    .login-box{background:#F4F1DE;border-radius:16px;padding:16px 22px;width:max-content}
+    .login-box img{width:150px;display:block}
+    .login-side h1{font-size:30px;line-height:1.25;margin:0;max-width:420px}
+    .login-side p{margin:0;max-width:420px;opacity:0.9}
+    .steps{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px}
+    .steps li{border:1px solid rgba(244,241,222,.45);border-radius:99px;padding:4px 12px;font-size:13px}
+    .login-form{display:grid;place-items:center;padding:32px;position:relative}
+    .login-card{width:100%;max-width:400px}
+    .login-card h2{font-size:24px;margin:0 0 4px}
+    .role{display:inline-block;margin:6px 0 4px;padding:3px 10px;border-radius:99px;background:var(--mute-b);color:var(--mute);font-size:12px;font-weight:700}
+    .pw{position:relative}
+    .pw input{padding-right:110px}
+    .pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:4px 10px;font-size:13px}
+    .err{list-style:none;margin:12px 0 0;padding:10px 14px;background:var(--bad-b);color:var(--bad);border-radius:8px;font-size:14px}
+    .theme{position:absolute;top:16px;right:16px}
+    @media(max-width:900px){.login{grid-template-columns:1fr}.login-side{padding:32px 24px}}
+  </style>
+</head>
+<body>
+<div class="login">
+
+  <section class="login-side">
+    <div class="login-box">
+      <img src="{{ url_for('static', filename='img/logo-hima.png') }}" alt="Logo HIMA Prisma">
+    </div>
+    <h1>Kelola pengurusan dari periode sampai rekomendasi</h1>
+    <p>Satu tempat untuk menyusun program kerja, menyetujui pengajuan, mencatat evakuasi, dan membaca hasil analisis.</p>
+    <ul class="steps">
+      <li>Periode</li><li>Program kerja</li><li>Persetujuan</li>
+      <li>Evaluasi</li><li>Analisis</li><li>Rekomendasi</li>
+    </ul>
+  </section>
+
+  <section class="login-form">
+    <button class="theme" id="tg" type="button" onclick="tg()">☾ Mode gelap</button>
+
+    <div class="login-card">
+      <h1 style="font-size:14px;margin:0;color:var(--ink2)">PRISMA-2026</h1>
+      <h2>Login</h2>
+      <span class="role">super_admin</span>
+      <p class="sub">Hanya akun terdaftar yang dapat mengakses dashboard.</p>
+
+      {% with messages = get_flashed_messages() %}
+        {% if messages %}
+          <ul class="err" role="alert">
+            {% for m in messages %}<li>✕ {{ m }}</li>{% endfor %}
+          </ul>
+        {% endif %}
+      {% endwith %}
+
+      <form method="post" action="{{ url_for('index') }}">
+        <label for="username">Username</label>
+        <input id="username" type="text" name="username" autocomplete="username" required autofocus>
+
+        <label for="password">Password</label>
+        <div class="pw">
+          <input id="password" type="password" name="password" autocomplete="current-password" required>
+          <button type="button" onclick="lihat(this)">Tampilkan</button>
+        </div>
+
+        <button class="btn" type="submit" style="width:100%;margin-top:18px">Masuk</button>
+      </form>
+      
+      <p class="sub" style="margin-top:16px">Lupa akun? Hubungi admin HIMA.</p>
+    </div>
+  </section>
+
+</div>
+
+<script>
+  function setT(t){
+    document.documentElement.setAttribute('data-theme', t);
+    document.getElementById('tg').textContent = t == 'light' ? '☾ Mode gelap' : '☀ Mode terang';
+    try { localStorage.setItem('hima-theme', t); } catch(e) {}
+  }
+  function tg(){ setT(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light'); }
+  function lihat(b){
+    var i = document.getElementById('password');
+    var tampil = i.type === 'password';
+    i.type = tampil ? 'text' : 'password';
+    b.textContent = tampil ? 'Sembunyikan' : 'Tampilkan';
+  }
+  try {
+    setT(localStorage.getItem('hima-theme') === 'dark' ? 'dark' : 'light');
+  } catch(e) {}
+</script>
+</body>
+</html>
