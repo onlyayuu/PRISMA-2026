@@ -1,17 +1,44 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-theme="light">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}PRISMA-2026{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="icon" href="{{ url_for('static', filename='img/logo-icon.png') }}">
 </head>
 <body>
+<div class="app">
+
+  {% block sidebar %}
+  <aside>
+    <div class="brand">
+      <img src="{{ url_for('static', filename='img/logo-icon.png') }}" alt="Logo HIMA Prisma" class="logo-img">
+      <span>HIMA PRISMA</span>
+    </div>
+    <nav>
+      <a href="{{ url_for('dashboard') }}" class="{{ 'on' if request.endpoint == 'dashboard'}}">Dashboard</a>
+    </nav>
+    <div class="user"><span class="av">AK</span><div>Nama Pengguna<br><small>Peran</small></div></div>
+  </aside>
+  {% endblock %}
+
+  <main>
+    <div class="top">
+      <input aria-label="Cari" placeholder="Cari program, divisi, anggota">
+      <button id="tg" onclick="tg()">☾ Mode gelap</button>
+    </div>
+
   {% with messages = get_flashed_messages() %}
     {% if messages %}
-      <ul>
+      <ul class="flash">
         {% for m in messages %}<li>{{ m }}</li>{% endfor %}
       </ul>
     {% endif %}
   {% endwith %}
   {% block content %}{% endblock %}
+  </main>
+</div>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

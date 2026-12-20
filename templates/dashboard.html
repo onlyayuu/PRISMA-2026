@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · PRISMA-2026{% endblock %}
+{%block content %}
+<div class="head"><div><h1>Dashboard</h1>
+    <p class="sub">Ringkasan program dan hasil analisis periode terpilih</p></div></div>
+
+<div class="grid g4">
+    <div class="card kpi"><small>Total program kerja</small><b>{{ total }}</b></div>
+    <div class="card kpi"><small>Menuggu persetujuan</small><b>{{ menuggu }}</b></div>
+</div>
+
+<div class="card"><h2>Capaian Program per divisi</h2>
+    {% for d in divisi %}
+    <div class="bar"><span>{{ d.nama }}</span>
+        <div class="tr"><meter min="0" max="100" value="{{ d.capaian }}" aria-label="Capaian {{ d.nama }}"></meter></div><b>{{ d.capaian }}%</b></div>
+    {% endfor %}
+</div>
+{% endblock %}
