@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Login - PRISMA-2026</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='sty.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <style>
     .login{display:grid;grid-template-columns:1.1fr 1fr;min-height:100vh}
     .login-side{position:relative;background:linear-gradient(160deg,#0D1B2A 0%,#1B263B 45%,#415A77 100%);color:#F4F1DE;padding:48px;display:flex;flex-direction:column;justify-content:center;gap:22px}
@@ -91,9 +91,7 @@
     i.type = tampil ? 'text' : 'password';
     b.textContent = tampil ? 'Sembunyikan' : 'Tampilkan';
   }
-  try {
-    setT(localStorage.getItem('hima-theme') === 'dark' ? 'dark' : 'light');
-  } catch(e) {}
+  try { setT(localStorage.getItem('hima-theme') === 'dark' ? 'dark' : 'light');} catch(e) { setT('light'); }
 </script>
 </body>
 </html>
