@@ -1,10 +1,12 @@
 import os
 from functools import wraps
-from datetime import timedelta
+from datetime import timedelta, datetime, date
+from decimal import Decimal, InvalidOperation
 from dotenv import load_dotenv
 from flask import Flask, render_template, request, redirect, url_for, session, flash
-from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.security import check_password_hash
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from models import db, periods, divisions, programs, evaluations, users
 
 load_dotenv()
@@ -21,6 +23,61 @@ db.init_app(app)
 with app.app_context():
     db.create_all()
 
+
+def ke_int(val, default=None):
+    if val is None:
+        return default
+    s = str(val).strip()
+    if s == '':
+        return default
+    try:
+        return int(s)
+    except (ValueError, TypeError):
+        return None
+
+
+def ke_desimal(val, default=None, allow_negative=False):
+    if val is None:
+        return default
+    s = str(val).strip().replace(',', '.')
+    if s == '':
+        return default
+    try:
+        angka = Decimal(s)
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+    if angka.is_nan() or angka.is_infinite():
+        return None
+    if not allow_negative and angka < 0:
+        return None
+    return angka
+
+
+def ke_tanggal(val):
+    if not val:
+        return None
+    if isinstance(val, date):
+        return val
+    s = str(val).strip()
+    if not s:
+        return None
+    try:
+        return datetime.strptime(s, '%Y-%m-%d').date()
+    except ValueError:
+        return None
+
+
+def hapus(obj, label, pesan_fk):
+    try:
+        db.session.delete(obj)
+        db.session.commit()
+        flash(f'{label} berhasil dihapus.')
+    except IntegrityError:
+        db.session.rollback()
+        flash(pesan_fk)
+    return redirect(url_for('dashboard'))
+
+
 def login_required(fn):
     @wraps(fn)
     def wrapper(*args, **kwargs):
@@ -29,8 +86,9 @@ def login_required(fn):
         return fn(*args, **kwargs)
     return wrapper
 
+
 def hitung_status_proker(prog):
-    evals = prog.evaluation or []
+    evals = sorted(prog.evaluation or [], key=lambda e: e.id or 0)
     if not evals:
         return 'Perlu Evaluasi'
     latest = evals[-1]
@@ -42,6 +100,7 @@ def hitung_status_proker(prog):
         return 'Berjalan / Sebagian'
     return 'Belum Tercapai'
 
+
 def _handle_login():
     if request.method == 'POST':
         username = request.form.get('username', '').strip()
@@ -52,11 +111,12 @@ def _handle_login():
             session.permanent = True
             session['user_id'] = user.id
             session['username'] = user.username
-            session['role'] = 'super_admin'
+            session['role'] = user.role or 'user'
             return redirect(url_for('dashboard'))
         flash('Login gagal.')
 
     return render_template('index.html')
+
 
 @app.route('/', methods=['GET', 'POST'])
 def index():
@@ -64,16 +124,19 @@ def index():
         return redirect(url_for('dashboard'))
     return _handle_login()
 
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'GET' and 'user_id' in session:
         return redirect(url_for('dashboard'))
     return _handle_login()
 
+
 @app.route('/logout')
 def logout():
     session.clear()
     return redirect(url_for('index'))
+
 
 @app.route('/dashboard')
 @login_required
@@ -83,9 +146,16 @@ def dashboard():
     program_list = programs.query.order_by(programs.id.desc()).all()
     eval_list = evaluations.query.order_by(evaluations.id.desc()).all()
 
-    total_anggaran = db.session.query(func.coalesce(func.sum(programs.anggaran_rencana), 0)).scalar()
-    total_realisasi = db.session.query(func.coalesce(func.sum(evaluations.realisasi_anggaran), 0)).scalar()
-    serapan_pct = round((float(total_realisasi) / float(total_anggaran)) * 100, 1) if total_anggaran else 0
+    total_anggaran = db.session.query(
+        func.coalesce(func.sum(programs.anggaran_rencana), 0)
+    ).scalar()
+    total_realisasi = db.session.query(
+        func.coalesce(func.sum(evaluations.realisasi_anggaran), 0)
+    ).scalar()
+    serapan_pct = (
+        round((float(total_realisasi) / float(total_anggaran)) * 100, 1)
+        if total_anggaran else 0
+    )
 
     ringkasan = [
         {
@@ -109,59 +179,280 @@ def dashboard():
         serapan_pct=serapan_pct,
     )
 
+
 @app.route('/periods', methods=['POST'])
 @login_required
 def create_period():
     nama = request.form.get('nama_periode', '').strip()
-    if nama:
-        db.session.add(periods(
-            nama_periode=nama,
-            tahun_mulai=request.form.get('tahun_mulai') or None,
-            tahun_selesai=request.form.get('tahun_selesai') or None,
-            is_active=bool(request.form.get('is_active')),
-        ))
-        db.session.commit()
+    mulai = ke_int(request.form.get('tahun_mulai'))
+    selesai = ke_int(request.form.get('tahun_selesai'))
+    is_active = bool(request.form.get('is_active'))
+
+    if not nama:
+        flash('Nama periode wajib diisi.')
+        return redirect(url_for('dashboard'))
+
+    if (mulai is not None and selesai is not None) and selesai < mulai:
+        flash('Tahun selesai tidak boleh lebih kecil dari tahun mulai.')
+        return redirect(url_for('dashboard'))
+
+    baru = periods(
+        nama_periode=nama,
+        tahun_mulai=mulai,
+        tahun_selesai=selesai,
+        is_active=is_active,
+    )
+    db.session.add(baru)
+    db.session.flush()
+
+    if is_active:
+        periods.query.filter(periods.id != baru.id).update({'is_active': False})
+
+    db.session.commit()
+    flash('Periode ditambahkan.')
     return redirect(url_for('dashboard'))
+
+
+@app.route('/periods/<int:id>/edit', methods=['GET', 'POST'])
+@login_required
+def edit_period(id):
+    p = db.get_or_404(periods, id)
+    if request.method == 'POST':
+        nama = request.form.get('nama_periode', '').strip()
+        mulai = ke_int(request.form.get('tahun_mulai'))
+        selesai = ke_int(request.form.get('tahun_selesai'))
+        if not nama or mulai is None or selesai is None or selesai < mulai:
+            flash('Isi nama dan tahun dengan benar.')
+        else:
+            p.nama_periode = nama
+            p.tahun_mulai = mulai
+            p.tahun_selesai = selesai
+            p.is_active = bool(request.form.get('is_active'))
+            if p.is_active:
+                periods.query.filter(periods.id != p.id).update({'is_active': False})
+            db.session.commit()
+            flash('Periode diperbarui.')
+            return redirect(url_for('dashboard'))
+    return render_template('edit_period.html', p=p)
+
+
+@app.route('/periods/<int:id>/delete', methods=['POST'])
+@login_required
+def delete_period(id):
+    return hapus(
+        db.get_or_404(periods, id),
+        'Periode',
+        'Periode masih dipakai program, tidak bisa dihapus.',
+    )
+
 
 @app.route('/divisions', methods=['POST'])
 @login_required
 def create_division():
     nama = request.form.get('nama_divisi', '').strip()
-    if nama and not divisions.query.filter_by(nama_divisi=nama).first():
-        db.session.add(divisions(
-            nama_divisi=nama,
-            deskripsi=request.form.get('deskripsi', '').strip(),
-        ))
-        db.session.commit()
+    if not nama:
+        flash('Nama divisi wajib diisi.')
+        return redirect(url_for('dashboard'))
+    if divisions.query.filter_by(nama_divisi=nama).first():
+        flash('Nama divisi sudah ada.')
+        return redirect(url_for('dashboard'))
+
+    db.session.add(divisions(
+        nama_divisi=nama,
+        deskripsi=request.form.get('deskripsi', '').strip(),
+    ))
+    db.session.commit()
+    flash('Divisi ditambahkan.')
     return redirect(url_for('dashboard'))
+
+
+@app.route('/divisions/<int:id>/edit', methods=['GET', 'POST'])
+@login_required
+def edit_division(id):
+    d = db.get_or_404(divisions, id)
+    if request.method == 'POST':
+        nama = request.form.get('nama_divisi', '').strip()
+        kembar = divisions.query.filter(
+            divisions.nama_divisi == nama, divisions.id != d.id
+        ).first()
+        if not nama:
+            flash('Nama divisi wajib diisi.')
+        elif kembar:
+            flash('Nama divisi sudah ada.')
+        else:
+            d.nama_divisi = nama
+            d.deskripsi = request.form.get('deskripsi', '').strip()
+            db.session.commit()
+            flash('Divisi diperbarui.')
+            return redirect(url_for('dashboard'))
+    return render_template('edit_division.html', d=d)
+
+
+@app.route('/divisions/<int:id>/delete', methods=['POST'])
+@login_required
+def delete_division(id):
+    return hapus(
+        db.get_or_404(divisions, id),
+        'Divisi',
+        'Divisi masih dipakai program, tidak bisa dihapus.',
+    )
+
 
 @app.route('/programs', methods=['POST'])
 @login_required
 def create_program():
-    db.session.add(programs(
-        period_id=int(request.form['period_id']),
-        division_id=int(request.form['division_id']),
-        nama_program=request.form['nama_program'].strip(),
-        deskripsi=request.form.get('deskripsi', '').strip(),
-        target_peserta=int(request.form.get('target_peserta') or 0),
-        anggaran_rencana=request.form.get('anggaran_rencana') or 0,
-        status=request.form.get('status') or 'planned',
-    ))
-    db.session.commit()
+    f = request.form
+    nama = f.get('nama_program', '').strip()
+    pid = ke_int(f.get('period_id'))
+    did = ke_int(f.get('division_id'))
+    target = ke_int(f.get('target_peserta'), default=0)
+    anggaran = ke_desimal(f.get('anggaran_rencana'), default=Decimal('0'))
+    tgl_mulai = ke_tanggal(f.get('tanggal_mulai'))
+    tgl_selesai = ke_tanggal(f.get('tanggal_selesai'))
+    status = f.get('status') or 'planned'
+
+    if status not in ('planned', 'ongoing', 'completed'):
+        status = 'planned'
+
+    if not nama:
+        flash('Nama program wajib diisi.')
+    elif not pid or not did or not db.session.get(periods, pid) or not db.session.get(divisions, did):
+        flash('Pilih periode dan divisi yang valid.')
+    elif target is None or target < 0 or anggaran is None:
+        flash('Target dan anggaran harus angka, tidak boleh negatif.')
+    elif tgl_mulai and tgl_selesai and tgl_selesai < tgl_mulai:
+        flash('Tanggal selesai tidak boleh lebih awal dari tanggal mulai.')
+    else:
+        db.session.add(programs(
+            period_id=pid,
+            division_id=did,
+            nama_program=nama,
+            deskripsi=f.get('deskripsi', '').strip(),
+            target_peserta=target,
+            anggaran_rencana=anggaran,
+            tanggal_mulai=tgl_mulai,
+            tanggal_selesai=tgl_selesai,
+            status=status,
+        ))
+        db.session.commit()
+        flash('Program ditambahkan.')
     return redirect(url_for('dashboard'))
+
+
+@app.route('/programs/<int:id>/edit', methods=['GET', 'POST'])
+@login_required
+def edit_program(id):
+    p = db.get_or_404(programs, id)
+    if request.method == 'POST':
+        f = request.form
+        nama = f.get('nama_program', '').strip()
+        pid = ke_int(f.get('period_id'))
+        did = ke_int(f.get('division_id'))
+        target = ke_int(f.get('target_peserta'), default=0)
+        anggaran = ke_desimal(f.get('anggaran_rencana'), default=Decimal('0'))
+        tgl_mulai = ke_tanggal(f.get('tanggal_mulai'))
+        tgl_selesai = ke_tanggal(f.get('tanggal_selesai'))
+        status = f.get('status') or 'planned'
+
+        if status not in ('planned', 'ongoing', 'completed'):
+            status = 'planned'
+
+        if not nama:
+            flash('Nama program wajib diisi.')
+        elif not pid or not did or not db.session.get(periods, pid) or not db.session.get(divisions, did):
+            flash('Pilih periode dan divisi yang valid.')
+        elif target is None or target < 0 or anggaran is None:
+            flash('Target peserta dan anggaran harus angka, tidak boleh negatif.')
+        elif tgl_mulai and tgl_selesai and tgl_selesai < tgl_mulai:
+            flash('Tanggal selesai tidak boleh lebih awal dari tanggal mulai.')
+        else:
+            p.period_id = pid
+            p.division_id = did
+            p.nama_program = nama
+            p.deskripsi = f.get('deskripsi', '').strip()
+            p.target_peserta = target
+            p.anggaran_rencana = anggaran
+            p.tanggal_mulai = tgl_mulai
+            p.tanggal_selesai = tgl_selesai
+            p.status = status
+            db.session.commit()
+            flash('Program diperbarui.')
+            return redirect(url_for('dashboard'))
+    return render_template('edit_program.html', p=p)
+
+
+@app.route('/programs/<int:id>/delete', methods=['POST'])
+@login_required
+def delete_program(id):
+    return hapus(
+        db.get_or_404(programs, id),
+        'Program',
+        'Program masih dipakai evaluasi, tidak bisa dihapus.',
+    )
+
 
 @app.route('/evaluations', methods=['POST'])
 @login_required
 def create_evaluation():
+    f = request.form
+    prog_id = ke_int(f.get('program_id'))
+    capaian = ke_int(f.get('realisasi_capaian'), default=0)
+    anggaran = ke_desimal(f.get('realisasi_anggaran'), default=Decimal('0'))
+    tgl_eval = ke_tanggal(f.get('tanggal_evaluasi')) or date.today()
+
+    if not prog_id or not db.session.get(programs, prog_id):
+        flash('Pilih program yang valid.')
+        return redirect(url_for('dashboard'))
+    if capaian is None or capaian < 0 or anggaran is None:
+        flash('Capaian dan anggaran harus angka, tidak boleh negatif.')
+        return redirect(url_for('dashboard'))
+
     db.session.add(evaluations(
-        program_id=int(request.form['program_id']),
-        realisasi_capaian=int(request.form.get('realisasi_capaian') or 0),
-        realisasi_anggaran=request.form.get('realisasi_anggaran') or 0,
-        kendala=request.form.get('kendala', '').strip(),
-        hasil_kegiatan=request.form.get('hasil_kegiatan', '').strip(),
+        program_id=prog_id,
+        realisasi_capaian=capaian,
+        realisasi_anggaran=anggaran,
+        tanggal_evaluasi=tgl_eval,
+        kendala=f.get('kendala', '').strip(),
+        hasil_kegiatan=f.get('hasil_kegiatan', '').strip(),
     ))
     db.session.commit()
+    flash('Evaluasi ditambahkan.')
     return redirect(url_for('dashboard'))
+
+
+@app.route('/evaluations/<int:id>/edit', methods=['GET', 'POST'])
+@login_required
+def edit_evaluation(id):
+    e = db.get_or_404(evaluations, id)
+    if request.method == 'POST':
+        f = request.form
+        capaian = ke_int(f.get('realisasi_capaian'), default=0)
+        anggaran = ke_desimal(f.get('realisasi_anggaran'), default=Decimal('0'))
+        tgl_eval = ke_tanggal(f.get('tanggal_evaluasi')) or e.tanggal_evaluasi
+
+        if capaian is None or capaian < 0 or anggaran is None:
+            flash('Capaian dan anggaran harus angka, tidak boleh negatif.')
+        else:
+            e.realisasi_capaian = capaian
+            e.realisasi_anggaran = anggaran
+            e.tanggal_evaluasi = tgl_eval
+            e.kendala = f.get('kendala', '').strip()
+            e.hasil_kegiatan = f.get('hasil_kegiatan', '').strip()
+            db.session.commit()
+            flash('Evaluasi diperbarui.')
+            return redirect(url_for('dashboard'))
+    return render_template('edit_evaluation.html', e=e)
+
+
+@app.route('/evaluations/<int:id>/delete', methods=['POST'])
+@login_required
+def delete_evaluation(id):
+    return hapus(
+        db.get_or_404(evaluations, id),
+        'Evaluasi',
+        'Evaluasi gagal dihapus.',
+    )
+
 
 if __name__ == '__main__':
     app.run(debug=True)
