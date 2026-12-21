@@ -127,7 +127,7 @@ def create_period():
     return redirect(url_for('dashboard'))
 
 @app.route('/periods/<int:id>/edit', methods=['GET', 'POST'])
-@staff_required
+@login_required
 def edit_period(id):
     p = db.get_or_404(periods, id)
     if request.method == 'POST':
@@ -150,7 +150,7 @@ def edit_period(id):
 
 
 @app.route('/periods/<int:id>/delete', methods=['POST'])
-@staff_required
+@login_required
 def delete_period(id):
     return hapus(db.get_or_404(periods, id), 'Periode',
                  'Periode masih dipakai program, tidak bisa dihapus.')
@@ -168,7 +168,7 @@ def create_division():
     return redirect(url_for('dashboard'))
 
 @app.route('/divisions/<int:id>/edit', methods=['GET', 'POST'])
-@staff_required
+@login_required
 def edit_division(id):
     d = db.get_or_404(divisions, id)
     if request.method == 'POST':
@@ -189,7 +189,7 @@ def edit_division(id):
 
 
 @app.route('/divisions/<int:id>/delete', methods=['POST'])
-@staff_required
+@login_required
 def delete_division(id):
     return hapus(db.get_or_404(divisions, id), 'Divisi',
                  'Divisi masih dipakai program, tidak bisa dihapus.')
@@ -226,7 +226,7 @@ def create_program():
     return redirect(url_for('dashboard'))
 
 @app.route('/programs/<int:id>/edit', methods=['GET', 'POST'])
-@staff_required
+@login_required
 def edit_program(id):
     p = db.get_or_404(programs, id)
     if request.method == 'POST':
@@ -251,7 +251,7 @@ def edit_program(id):
     return render_template('edit_program.html', p=p)
 
 @app.route('/programs/<int:id>/delete', methods=['POST'])
-@staff_required
+@login_required
 def delete_program(id):
     return hapus(db.get_or_404(programs, id), 'Program',
                  'Program masih dipakai evaluasi, tidak bisa dihapus.')
@@ -271,7 +271,7 @@ def create_evaluation():
     return redirect(url_for('dashboard'))
 
 @app.route('/evaluations/<int:id>/edit', methods=['GET', 'POST'])
-@staff_required
+@login_required
 def edit_evaluation(id):
     e = db.get_or_404(evaluations, id)
     if request.method == 'POST':
@@ -292,7 +292,7 @@ def edit_evaluation(id):
 
 
 @app.route('/evaluations/<int:id>/delete', methods=['POST'])
-@staff_required
+@login_required
 def delete_evaluation(id):
     return hapus(db.get_or_404(evaluations, id), 'Evaluasi', 'Evaluasi gagal dihapus.')
 
