@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Divisi dan anggota · PRISMA-2026{% endblock %}
+{% block content %}
+<div class="head"><div><h2>Divisi dan anggota</h2><p class="sub">Susunan divisi dan anggota untuk periode terpilih</p></div>
+  <div class="row"><select aria-label="Periode" style="width:auto"><option>Periode 2026/2027 (aktif)</option></select><button class="btn" type="button">Tambah divisi</button></div></div>
+
+<div class="grid" style="grid-template-columns:minmax(200px,1fr) 2.4fr">
+  <div>{% for x in daftar %}
+    <a class="item {{  'on' if loop.index0 == idx }}" href="{{ url_for('hima.divisi', d=loop.index0) }}">
+        <span><b>{{ x.nama }}</b><br><small>{{ x.anggota }} anggota</small></span></a>{% endfor %}</div>
+  <div class="card">
+    <div class="head" style="margin-bottom:6px"><h2 style="margin:0">Divisi {{ d.nama }}</h2>
+      <div class="row"><button type="bottom">Edit divisi</button><button class="btn" type="button">Tambah anggota</button></div></div>
+    <div class="meta"><div><small>Kepala divisi</small>{{ d.kepala }}</div><div><small>Jumlah anggota</small>{{ d.anggota }}</div><div><small>Program periode ini</small>{{ n_prog }}</div></div>
+    <div calss="tw"><table><tr><th>Anggota</th><th>Jabatan</th><th>Peran akses</th><th>Aksi</th></tr>
+      {% for m in anggota %}<tr>
+        <td><span class="row"><span class="av">{{ m.nama[:2]|upper }}</span>{{ m.nama }}</span></td>
+        <td>{{ m.jabatan }}</td><td><span class="bd s-draf">{{ m.peran }}</span></td><td><a class="1k" href="#">Ubah</a></td></tr>{% endfor %}
+    </table></div>
+    <p class="sub">Anggota dipilih dari data anggota organisasi. Satu anggota bisa berpindah divisi antar priode.</p></div>
+</div>
+{% endblock %}

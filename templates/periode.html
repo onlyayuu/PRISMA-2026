@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge %}
+{% block title %}Periode · PRISMA-2026{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Periode kepengurusan</h1><p class="sub">Satu periode aktif pada satu waktu. Semua program dan evaluasi terikat ke periode.</p></div>
+  <button class="btn" type="button" onclick="document.getElementById('pn').focus()">Tambah periode</button></div>
+
+<div class="card" style="border-color:var(--pri);margin-bottom:14px">
+  <div class="row" style="justify-content:space-between">
+    <div class="row"><h2 style="margin:0">Periode aktif</h2><span class="bd s-selesai">✓ Aktif</span></div>
+    <div class="row"><button type="button">Edit</button><button type="button" onclick="tutupPeriode()">Tutup periode</button></div></div>
+  <div class="meta">
+    <div><small>Nama periode</small>{{ aktif.nama }}</div>
+    <div><small>Rentang waktu</small>{{ aktif.rentang }}</div>
+    <div><small>Ketua</small>{{ aktif.ketua }}</div>
+    <div><small>Divisi dan program</small>{{ jml_divisi }} divisi · {{ jml_program }} program</div></div>
+  <div class="note" id="tp">Menutup periode mengunci data program dan evaluasi, lalu menjalankan analisis akhir untuk menyusun rekomendasi periode berikutnya.</div>
+</div>
+
+<div class="grid g21">
+  <div class="card"><h2>Riwayat periode</h2><div class="tw"><table>
+    <tr><th>Periode</th><th>Rentang</th><th>Ketua</th><th>Status</th></tr>
+    {% for r in riwayat %}<tr><td>{{ r.nama }}</td><td>{{ r.rentang }}</td><td>{{ r.ketua }}</td>
+      <td>{% if r.aktif %}<span class="bd s-selesai">✓ Aktif</span>{% else %}<span class="bd s-draf">● Selesai</span>{% endif %}</td></tr>{% endfor %}
+  </table></div></div>
+  <div class="card"><h2>Tambah periode</h2>
+    <form onsubmit="return false">
+      <label for="pn">Nama periode</label><input id="pn" placeholder="Contoh: 2027/2028">
+      <label>Tanggal mulai</label><input type="date">
+      <label>Tanggal selesai</label><input type="date">
+      <label>Ketua terpilih</label>
+      <select><option>Pilih anggota</option>{% for a in anggota %}<option>{{ a.nama }}</option>{% endfor %}</select>
+      <div class="row" style="margin-top:14px"><button type="reset">Batal</button><button class="btn" type="submit" style="flex:1">Simpan periode</button></div>
+    </form></div>
+</div>
+{% endblock %}

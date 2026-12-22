@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, rupiah %}
+{% block title %}Evaluasi · PRISMA-2026{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Evaluasi program</h1><p class="sub">Catat hasil dan evaluasi setelah program selesai</p></div>
+  <div class="row"><select aria-label="Pilih program" style="width:auto" onchange="location.href='{{ url_for('hima.evaluasi') }}?id=' + this.value">
+    {% for x in daftar %}<option value="{{ x.id }}" {{ 'selected' if p and x.id == p.id }}>{{ x.nama }}</option>{% endfor %}</select></div></div>
+{% if p %}
+<div class="grid" style="grid-template-columns:minmax(220px,1fr) 2.4fr">
+  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Ringkasan</h2>{{ badge(p.status) }}</div>
+    <div class="meta" style="grid-template-columns:1fr"><div><small>Nama program</small>{{ p.nama }}</div><div><small>Divisi</small>{{ p.divisi }}</div><div><small>Jadwal</small>{{ p.jadwal }}</div><div><small>Anggaran rencana</small>{{ rupiah(p.anggaran) }}</div></div>
+    <p class="sub">Data ini hanya terbaca. Target indikator diambil dari form program yang sudah disetujui.</p></div>
+  <div class="card"><h2>Hasil per indikator</h2>
+    <form method="post" action="{{ url_for('hima.kirim_evaluasi', pid=p.id) }}">
+      <div class="tw"><table><tr><th>Indikator</th><th>Target</th><th>Realisasi</th><th>Capaian</th></tr>
+        {% for i in p.indikator %}<tr><td>{{ i[0] }}</td><td>{{ i[1] }}</td>
+          <td><input type="number" style="width:90px" name="real{{ loop.index0 }}" data-k="{{ loop.index0 }}" data-t="{{ i[1] }}" aria-label="Realisasi {{ i[0] }}" oninput="hit(this)"></td>
+          <td id="c{{ loop.index0 }}">0%</td></tr>{% endfor %}</table></div>
+      <div class="row" style="margin-top:6px"><div style="flex:1"><label>Realisasi anggaran</label><input name="real_anggaran" placeholder="Rp"></div>
+        <div style="flex:1"><label>Jumlah peserta atau penerima</label><input name="peserta" placeholder="Angka"></div></div>
+      <label>Faktor pendukung</label><textarea name="faktor" rows="2" placeholder="Apa yang membantu program berjalan baik"></textarea>
+      <label>Kendala yang dihadapi</label><textarea name="kendala" rows="2" placeholder="Pilih kategori kendala lalu jelaskan"></textarea>
+      <label>Pelajaran untuk periode berikutnya</label><textarea name="pelajaran" rows="2" placeholder="Apa yang sebaiknya diulang atau diubah"></textarea>
+      <label>Penilaian keseluruhan</label>
+      <div class="row">{% for n in range(1, 6) %}<button type="button" class="chip" style="border-radius:8px;width:42px" onclick="nilai(this)">{{ n }}</button>{% endfor %}</div>
+      <input type="hidden" name="nilai" id="rating">
+      <div class="note" style="margin-top:14px">Unggah dokumentasi dan laporan</div>
+      <div class="row" style="justify-content:flex-end;margin-top:14px">
+        <button type="submit" name="aksi" value="draf">Simpan draf</button>
+        <button class="btn" type="submit" name="aksi" value="kirim">Kirim evaluasi</button></div>
+    </form></div>
+</div>
