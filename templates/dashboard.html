@@ -2,42 +2,39 @@
 {% block title %}Dashboard · PRISMA-2026{% endblock %}
 {%block content %}
 <div class="head"><div><h1>Dashboard</h1><p class="sub">Ringkasan program dan hasil analisis periode terpilih</p></div>
-  <div class="row">{{ periode_select() }}</div></div>
+  <div class="row">
+    {% if periods %}
+      <select aria-label="Periode">
+        {% for period in periods %}<option>{{ period.nama_periode }}</option>{% endfor %}
+      </select>
+    {% endif %}
+  </div>
+</div>
 
 <div class="grid g4">
-  <div class="card kpi"><small>Total program kerja</small><b>{{ total }}</b></div>
-  <div class="card kpi"><small>Menuggu persetujuan</small><b>{{ menuggu }}</b></div>
-  <div class="card kpi"><small>Program sudah dievaluasi</small><b>{{ evaluasi }}</b></div>
-  <div class="card kpi"><small>Rata-rata capaian</small><b>{{ rata }}%</b></div>
+  <div class="card kpi"><small>Total program kerja</small><b>{{ programs|length }}</b></div>
+  <div class="card kpi"><small>Total divisi</small><b>{{ divisions|length }}</b></div>
+  <div class="card kpi"><small>Program sudah dievaluasi</small><b>{{ evaluations|length }}</b></div>
+  <div class="card kpi"><small>Serapan anggaran</small><b>{{ serapan_pct }}%</b></div>
 </div>
 
 <div class="grid g2">
-  <div class="card"><h2>Capaian program per divisi</h2>
-    {% for d in divisi %}{{ bar(d.nama, d.capaian) }}{% endfor %}
-    <p class="sub">Persentase capaian indikator tiap divisi</p></div>
+  <div class="card"><h2>Program kerja</h2>
+    {% for item in ringkasan %}
+      <div class="li"><div><b>{{ item.prog.nama_program }}</b><p>{{ item.prog.division.nama_divisi if item.prog.division else '-' }}</p></div><span class="bd s-draf">{{ item.status_intel }}</span></div>
+    {% else %}<p class="sub">Belum ada program kerja.</p>{% endfor %}
+  </div>
   <div class="card"><h2>Status program</h2>
-    <div class="row" style="gap:24px">
-      <div class="donut" role="img" aria-label="Komposisi status program" style="background: {{ donut }}"><span>{{ total }}<br><small>program</small></span></div>
-      <ul class="leg">
-        <li><i class="dot" style="background:#C28A12"></i>◷ Diajukan: {{ menunggu }}</li>
-        <li><i class="dot" style="background:#1E6B43"></i>✓ Disetujui: {{ disetujui }}</li>
-        <li><i class="dot" style="background:#778D7A"></i>● Draf, ditolak, selesai: {{ lain }}</li>
-      </ul></div></div>
+    {% for item in ringkasan %}
+      <div class="li"><div><b>{{ item.prog.nama_program }}</b></div><span class="bd s-draf">{{ item.prog.status or '-' }}</span></div>
+    {% else %}<p class="sub">Belum ada status program.</p>{% endfor %}
+  </div>
 </div>
 
-<div class="grid g2">
-  <div class="card"><div class="row" style="justify-content:space-between"><h2>Hasil analisis terbaru</h2><span class="bd s-info">Intelligence engine</span></div>
-    {% for t in temuan %}<div class="li"><div><b>{{ t.judul }}</b><p>{{ t.isi }}</p></div>{{ jenis(t.jenis) }}</div>{% endfor %}
-    <a class="lk" href="{{ url_for('hima.analisis') }}">Buka halaman analisis</a></div>
-  <div class="card"><h2>Rekomendasi periode berikutnya</h2>
-    {% for r in rekom %}<div class="li" style="justify-content:flex-start">{{ prio(r.prioritas) }}<div><b>{{ r.judul }}</b></div></div>{% endfor %}
-    <a class="lk" href="{{ url_for('hima.rekomendasi') }}">Buka halaman rekomendasi</a></div>
+<div class="card">
+  <div class="row" style="justify-content:space-between"><h2>Evaluasi terbaru</h2><a class="lk" href="{{ url_for('evaluasi') }}">Buka evaluasi</a></div>
+  {% for evaluation in evaluations %}
+    <div class="li"><div><b>{{ evaluation.program.nama_program if evaluation.program else '-' }}</b><p>Capaian: {{ evaluation.realisasi_capaian or 0 }}</p></div><span class="bd s-draf">{{ evaluation.tanggal_evaluasi or '-' }}</span></div>
+  {% else %}<p class="sub">Belum ada evaluasi.</p>{% endfor %}
 </div>
-
-<div class="card"><h2>Menunggu keputusan Anda</h2>
-  {% for p in pending %}
-  <div class="li"><div><b>{{ p.nama }}</b><p>{{ p.divisi }} · {{ rupiah(p.anggaran) }}</p></div>
-    <a class="chip" href="{{ url_for('ukm.persetujuan', id=p.id) }}">Tinjau</a></div>
-  {% else %}<p class="sub">Tidak ada pengajuan yang menunggu.</p>{% endfor %}
-  <p class="sub">Hanya tampil untuk peran yang berhak menyetujui.</p></div>
 {% endblock %}

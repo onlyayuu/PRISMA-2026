@@ -1,0 +1,7 @@
+{% macro badge(status) -%}
+<span class="bd s-draf">{{ status }}</span>
+{%- endmacro %}
+
+{% macro rupiah(value) -%}
+Rp {{ '{:,.0f}'.format(value|float) }}
+{%- endmacro %}
