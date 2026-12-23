@@ -364,67 +364,61 @@ def delete_evaluation(id):
     return redirect(url_for('detail_program', id=pid))
 
 
-@app.route('/evaluations', methods=['POST'])
+@app.route('/evaluasi')
 @login_required
-def create_evaluation():
-    f = request.form
-    prog_id = ke_int(f.get('program_id'))
-    capaian = ke_int(f.get('realisasi_capaian'), default=0)
-    anggaran = ke_desimal(f.get('realisasi_anggaran'), default=Decimal('0'))
-    tgl_eval = ke_tanggal(f.get('tanggal_evaluasi')) or date.today()
+def evaluasi():
+    program_list = programs.query.order_by(programs.id.desc()).all()
+    daftar = [
+        {
+            'id': p.id,
+            'nama': p.nama_program,
+        }
+        for p in program_list
+    ]
 
-    if not prog_id or not db.session.get(programs, prog_id):
-        flash('Pilih program yang valid.')
-        return redirect(url_for('dashboard'))
-    if capaian is None or capaian < 0 or anggaran is None:
-        flash('Capaian dan anggaran harus angka, tidak boleh negatif.')
-        return redirect(url_for('dashboard'))
+    pid = ke_int(request.args.get('id'))
+    p = db.session.get(programs, pid) if pid else (program_list[0] if program_list else None)
+    selected = None
+    if p:
+        selected = {
+            'id': p.id,
+            'nama': p.nama_program,
+            'divisi': p.division.nama_divisi if p.division else '-',
+            'jadwal': (
+                f"{p.tanggal_mulai.strftime('%d %b %Y') if p.tanggal_mulai else '-'}"
+                f" s/d "
+                f"{p.tanggal_selesai.strftime('%d %b %Y') if p.tanggal_selesai else '-'}"
+            ),
+            'anggaran': p.anggaran_rencana or 0,
+            'status': p.status or 'planned',
+            'indikator': [('Peserta', p.target_peserta or 0)],
+        }
+
+    return render_template('evalusai.html', daftar=daftar, p=selected)
+
+
+@app.route('/evaluasi/<int:pid>', methods=['POST'])
+@login_required
+def kirim_evaluasi(pid):
+    p = db.get_or_404(programs, pid)
+    realisasi = ke_int(request.form.get('real0'), default=0)
+    real_anggaran = ke_desimal(request.form.get('real_anggaran'), default=Decimal('0'))
+
+    if realisasi is None or realisasi < 0 or real_anggaran is None:
+        flash('Realisasi dan anggaran harus berupa angka yang valid.')
+        return redirect(url_for('evaluasi', id=pid))
 
     db.session.add(evaluations(
-        program_id=prog_id,
-        realisasi_capaian=capaian,
-        realisasi_anggaran=anggaran,
-        tanggal_evaluasi=tgl_eval,
-        kendala=f.get('kendala', '').strip(),
-        hasil_kegiatan=f.get('hasil_kegiatan', '').strip(),
+        program_id=p.id,
+        realisasi_capaian=realisasi,
+        realisasi_anggaran=real_anggaran,
+        tanggal_evaluasi=date.today(),
+        kendala=request.form.get('kendala', '').strip(),
+        hasil_kegiatan=request.form.get('faktor', '').strip(),
     ))
     db.session.commit()
-    flash('Evaluasi ditambahkan.')
-    return redirect(url_for('dashboard'))
-
-
-@app.route('/evaluations/<int:id>/edit', methods=['GET', 'POST'])
-@login_required
-def edit_evaluation(id):
-    e = db.get_or_404(evaluations, id)
-    if request.method == 'POST':
-        f = request.form
-        capaian = ke_int(f.get('realisasi_capaian'), default=0)
-        anggaran = ke_desimal(f.get('realisasi_anggaran'), default=Decimal('0'))
-        tgl_eval = ke_tanggal(f.get('tanggal_evaluasi')) or e.tanggal_evaluasi
-
-        if capaian is None or capaian < 0 or anggaran is None:
-            flash('Capaian dan anggaran harus angka, tidak boleh negatif.')
-        else:
-            e.realisasi_capaian = capaian
-            e.realisasi_anggaran = anggaran
-            e.tanggal_evaluasi = tgl_eval
-            e.kendala = f.get('kendala', '').strip()
-            e.hasil_kegiatan = f.get('hasil_kegiatan', '').strip()
-            db.session.commit()
-            flash('Evaluasi diperbarui.')
-            return redirect(url_for('dashboard'))
-    return render_template('edit_evaluation.html', e=e)
-
-
-@app.route('/evaluations/<int:id>/delete', methods=['POST'])
-@login_required
-def delete_evaluation(id):
-    return hapus(
-        db.get_or_404(evaluations, id),
-        'Evaluasi',
-        'Evaluasi gagal dihapus.',
-    )
+    flash('Evaluasi berhasil disimpan.')
+    return redirect(url_for('detail_program', id=pid))
 
 @app.route('/programs/<int:id>')
 @login_required
