@@ -8,6 +8,8 @@ from werkzeug.security import check_password_hash
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from models import db, periods, divisions, programs, evaluations, users
+from data_evaluasi import ambil_data_evaluasi
+from engine import analisis
 
 load_dotenv()
 
@@ -297,6 +299,101 @@ def delete_division(id):
         'Divisi masih dipakai program, tidak bisa dihapus.',
     )
 
+@app.route('/programs', methods=['POST'])
+@login_required
+def create_program():
+    f = request.form
+    nama = f.get('nama_program', '').strip()
+    pid = ke_int(f.get('period_id'))
+    did = ke_int(f.get('division_id'))
+    target = ke_int(f.get('target_peserta'), default=0)
+    anggaran = ke_desimal(f.get('anggaran_rencana'), default=Decimal('0'))
+    tgl_mulai = ke_tanggal(f.get('tanggal_mulai'))
+    tgl_selesai = ke_tanggal(f.get('tanggal_selesai'))
+    status = f.get('status') or 'planned'
+
+    if status not in ('planned', 'ongoing', 'completed'):
+        status = 'planned'
+
+    if not nama:
+        flash('Nama program wajib diisi.')
+    elif not pid or not did or not db.session.get(periods, pid) or not db.session.get(divisions, did):
+        flash('Pilih periode dan divisi yang valid.')
+    elif target is None or target < 0 or anggaran is None:
+        flash('Target dan anggaran harus angka, tidak boleh negatif.')
+    elif tgl_mulai and tgl_selesai and tgl_selesai < tgl_mulai:
+        flash('Tanggal selesai tidak boleh lebih awal dari tanggal mulai.')
+    else:
+        db.session.add(programs(
+            period_id=pid,
+            division_id=did,
+            nama_program=nama,
+            deskripsi=f.get('deskripsi', '').strip(),
+            target_peserta=target,
+            anggaran_rencana=anggaran,
+            tanggal_mulai=tgl_mulai,
+            tanggal_selesai=tgl_selesai,
+            status=status,
+        ))
+        db.session.commit()
+        flash('Program ditambahkan.')
+    return redirect(url_for('dashboard'))
+
+
+@app.route('/programs/<int:id>/edit', methods=['GET', 'POST'])
+@login_required
+def edit_program(id):
+    p = db.get_or_404(programs, id)
+    if request.method == 'POST':
+        f = request.form
+        nama = f.get('nama_program', '').strip()
+        pid = ke_int(f.get('period_id'))
+        did = ke_int(f.get('division_id'))
+        target = ke_int(f.get('target_peserta'), default=0)
+        anggaran = ke_desimal(f.get('anggaran_rencana'), default=Decimal('0'))
+        tgl_mulai = ke_tanggal(f.get('tanggal_mulai'))
+        tgl_selesai = ke_tanggal(f.get('tanggal_selesai'))
+        status = f.get('status') or 'planned'
+
+        if status not in ('planned', 'ongoing', 'completed'):
+            status = 'planned'
+
+        if not nama:
+            flash('Nama program wajib diisi.')
+        elif not pid or not did or not db.session.get(periods, pid) or not db.session.get(divisions, did):
+            flash('Pilih periode dan divisi yang valid.')
+        elif target is None or target < 0 or anggaran is None:
+            flash('Target peserta dan anggaran harus angka, tidak boleh negatif.')
+        elif tgl_mulai and tgl_selesai and tgl_selesai < tgl_mulai:
+            flash('Tanggal selesai tidak boleh lebih awal dari tanggal mulai.')
+        else:
+            p.period_id = pid
+            p.division_id = did
+            p.nama_program = nama
+            p.deskripsi = f.get('deskripsi', '').strip()
+            p.target_peserta = target
+            p.anggaran_rencana = anggaran
+            p.tanggal_mulai = tgl_mulai
+            p.tanggal_selesai = tgl_selesai
+            p.status = status
+            db.session.commit()
+            flash('Program diperbarui.')
+            return redirect(url_for('dashboard'))
+    return render_template(
+        'edit_program.html', p=p,
+        period_list=periods.query.order_by(periods.id.desc()).all(),
+        division_list=divisions.query.order_by(divisions.nama_divisi).all(),
+    )
+
+
+@app.route('/programs/<int:id>/delete', methods=['POST'])
+@login_required
+def delete_program(id):
+    return hapus(
+        db.get_or_404(programs, id),
+        'Program',
+        'Program masih dipakai evaluasi, tidak bisa dihapus.',
+    )
 
 @app.route('/evaluations', methods=['POST'])
 @login_required
@@ -436,6 +533,25 @@ def detail_program(id):
         capaian_pct=round(capaian / target * 100, 1) if target else 0,
         serapan_pct=round(float(total_real) / float(rencana) * 100, 1) if rencana else 0,
         status=hitung_status_proker(p),
+    )
+
+@app.route('/analisis')
+@login_required
+def halaman_analisis():
+    pid = ke_int(request.args.get('period_id'))
+    did = ke_int(request.args.get('division_id'))
+
+    try:
+        hasil = analisis(ambil_data_evaluasi(pid, did))
+    except Exception:
+        app.logger.exception('Intelligence Engine gagal memproses data')
+        flash('Analisis gagal diproses.')
+        return redirect(url_for('dashboard'))
+
+    return render_template(
+        'analisis.html', hasil=hasil, pid=pid, did=did,
+        period_list=periods.query.order_by(periods.id.desc()).all(),
+        division_list=divisions.query.order_by(divisions.nama_divisi).all(),
     )
 
 if __name__ == '__main__':
