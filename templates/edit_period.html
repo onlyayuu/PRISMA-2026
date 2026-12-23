@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block isi %}
+<form class="card" method="post"><h2>Edit periode</h2>
+<label>Nama periode</label><input name="nama_periode" value="{{ p.nama_periode }}" required>
+<label>Tahun mulai</label><input name="tahun_mulai" type="number" value="{{ p.tahun_mulai or '' }}" required>
+<label>Tahun selesai</label><input name="tahun_selesai" type="number" value="{{ p.tahun_selesai or '' }}" required>
+<label><input type="checkbox" name="is_active" style="width:auto" {{ 'checked' if p.is_active }}> Aktif</label>
+<button class="btn">Simpan</button></form>
+{% endblock %}

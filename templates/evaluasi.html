@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block isi %}
+<div class="head"><div><h1>Evaluasi program</h1><p class="sub">Catat hasil setelah program selesai</p></div>
+{% if p %}<form method="get"><select name="id" aria-label="Program" onchange="this.form.submit()">{% for d in daftar %}<option value="{{ d.id }}" {{ 'selected' if d.id == p.id }}>{{ d.nama }}</option>{% endfor %}</select></form>{% endif %}</div>
+{% if p %}
+<div class="grid g21">
+<form class="card" method="post" action="{{ url_for('kirim_evaluasi', pid=p.id) }}">
+{% for nama, target in p.indikator %}<label>{{ nama }} (target {{ target }})</label><input name="real{{ loop.index0 }}" type="number" min="0" required>{% endfor %}
+<label>Realisasi anggaran (Rp)</label><input name="real_anggaran" type="number" min="0">
+<label>Faktor pendukung / hasil kegiatan</label><textarea name="faktor" rows="3"></textarea>
+<label>Kendala yang dihadapi</label><textarea name="kendala" rows="3"></textarea>
+<p><button class="btn">Kirim evaluasi</button></p></form>
+<div class="card"><h2>{{ p.nama }}</h2><p>{{ p.divisi }}<br>{{ p.jadwal }}<br>Anggaran rencana: Rp {{ "{:,.0f}".format(p.anggaran).replace(",", ".") }}</p></div>
+</div>
+{% else %}<p class="sub">Belum ada program. <a class="lk" href="{{ url_for('dashboard') }}#program">Tambah program</a></p>{% endif %}
+{% endblock %}

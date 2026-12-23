@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block isi %}
+<div class="head"><div><h1>Analisis dan rekomendasi</h1><p class="sub">Hasil dari Intelligence Engine</p></div>
+<form class="row" method="get">
+<select name="period_id" aria-label="Periode" style="width:auto"><option value="">Semua periode</option>{% for x in period_list %}<option value="{{ x.id }}" {{ 'selected' if x.id == pid }}>{{ x.nama_periode }}</option>{% endfor %}</select>
+<select name="division_id" aria-label="Divisi" style="width:auto"><option value="">Semua divisi</option>{% for x in division_list %}<option value="{{ x.id }}" {{ 'selected' if x.id == did }}>{{ x.nama_divisi }}</option>{% endfor %}</select>
+<button class="btn">Terapkan</button></form></div>
+<div class="grid g4">{% for l, k in [('Tercapai','tercapai'),('Sebagian','sebagian'),('Belum tercapai','belum_tercapai'),('Perlu evaluasi','perlu_evaluasi')] %}
+<div class="card kpi"><small>{{ l }}</small><b>{{ hasil.ringkasan[k] }}</b></div>{% endfor %}</div>
+<div class="card"><h2>Rekomendasi per program ({{ hasil.ringkasan.total_program }})</h2>
+{% for x in hasil.program %}<div class="li"><div><b><a class="lk" href="{{ url_for('detail_program', id=x.program_id) }}">{{ x.nama_program }}</a></b>
+{% for r in x.rekomendasi %}<p>{{ r }}</p>{% else %}<p>Tidak ada catatan.</p>{% endfor %}</div>
+<span class="bd {{ {'Tercapai':'s-selesai','Sebagian':'s-perhatian','Belum Tercapai':'s-risiko'}.get(x.status,'s-draf') }}">{{ x.status }}</span></div>
+{% else %}<p class="sub">Belum ada program untuk filter ini.</p>{% endfor %}</div>
+{% endblock %}

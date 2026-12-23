@@ -1,44 +1,38 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="id" data-theme="light">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>{% block title %}PRISMA-2026{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  <link rel="icon" href="{{ url_for('static', filename='img/logo-icon.png') }}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard HIMA PRISMA</title>
+<link rel="stylesheet" href="static/style.css">
+<link rel="icon" type="image/png" href="static/img/logo-icon.png">
 </head>
 <body>
 <div class="app">
-
-  {% block sidebar %}
-  <aside>
-    <div class="brand">
-      <img src="{{ url_for('static', filename='img/logo-icon.png') }}" alt="Logo HIMA Prisma" class="logo-img">
-      <span>HIMA PRISMA</span>
-    </div>
-    <nav>
-      <a href="{{ url_for('dashboard') }}" class="{{ 'on' if request.endpoint == 'dashboard'}}">Dashboard</a>
-    </nav>
-    <div class="user"><span class="av">AK</span><div>Nama Pengguna<br><small>Peran</small></div></div>
-  </aside>
-  {% endblock %}
-
-  <main>
-    <div class="top">
-      <input aria-label="Cari" placeholder="Cari program, divisi, anggota">
-      <button id="tg" onclick="tg()">☾ Mode gelap</button>
-    </div>
-
-  {% with messages = get_flashed_messages() %}
-    {% if messages %}
-      <ul class="flash">
-        {% for m in messages %}<li>{{ m }}</li>{% endfor %}
-      </ul>
-    {% endif %}
-  {% endwith %}
-  {% block content %}{% endblock %}
-  </main>
+<aside>
+<div class="brand"><img class="logo" src="static/img/logo-icon.png" alt="">HIMA PRISMA</div>
+<nav id="nav">
+{% for k, t in [('dashboard','Dashboard'),('periode','Periode'),('divisi','Divisi'),('program','Program kerja')] %}
+<a href="{{ url_for('dashboard') }}#{{ k }}" data-k="{{ k }}">{{ t }}</a>
+{% endfor %}
+<a href="{{ url_for('evaluasi') }}" class="{{ 'on' if request.path.startswith('/evaluasi') }}">Evaluasi</a>
+<a href="{{ url_for('halaman_analisis') }}" class="{{ 'on' if request.path == '/analisis' }}">Analisis dan rekomendasi</a>
+<a href="{{ url_for('logout') }}">Keluar</a>
+</nav>
+<div class="user"><span class="av">{{ session.get('username','?')[:2]|upper }}</span><div>{{ session.get('username') }}<br><small>{{ session.get('role') }}</small></div></div>
+</aside>
+<main>
+<div class="top" style="justify-content:flex-end"><button type="button" id="tg">Ganti tema</button></div>
+{% for m in get_flashed_messages() %}<div class="flash" role="status">{{ m }}</div>{% endfor %}
+{% block isi %}{% endblock %}
+</main>
 </div>
-<script src="{{ url_for('static', filename='app.js') }}"></script>
+<script>
+const root=document.documentElement;
+try{root.dataset.theme=localStorage.getItem('ukm-theme')||'light'}catch(e){}
+document.getElementById('tg').onclick=()=>{root.dataset.theme=root.dataset.theme=='light'?'dark':'light';try{localStorage.setItem('ukm-theme',root.dataset.theme)}catch(e){}};
+document.addEventListener('submit',e=>{const m=e.target.dataset.confirm;if(m&&!confirm(m))e.preventDefault()});
+</script>
+{% block js %}{% endblock %}
 </body>
 </html>

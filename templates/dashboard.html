@@ -1,40 +1,91 @@
-{% extends "base.html" %}
-{% block title %}Dashboard · PRISMA-2026{% endblock %}
-{%block content %}
-<div class="head"><div><h1>Dashboard</h1><p class="sub">Ringkasan program dan hasil analisis periode terpilih</p></div>
-  <div class="row">
-    {% if periods %}
-      <select aria-label="Periode">
-        {% for period in periods %}<option>{{ period.nama_periode }}</option>{% endfor %}
-      </select>
-    {% endif %}
-  </div>
-</div>
+{% extends 'base.html' %}
+{% macro rp(n) %}Rp {{ "{:,.0f}".format(n or 0).replace(",", ".") }}{% endmacro %}
+{% macro head(t, s) %}<div class="head"><div><h1>{{ t }}</h1><p class="sub">{{ s }}</p></div></div>{% endmacro %}
+{% macro badge(s) %}<span class="bd s-{{ s }}">{{ s|capitalize }}</span>{% endmacro %}
+{% macro bar(nama, v) %}<div class="bar"><span>{{ nama }}</span><div class="tr"><i style="width: {{ [v or 0, 100]|min }} %"></i></div><b>{{ '-' if v is none else v ~ '%' }}</b></div>{% endmacro %}
+{% macro hapus(url, pesan) %}<form class="inline" method="post" action="{{ url }}" data-confirm="{{ pesan }}"><button>Hapus</button></form>{% endmacro %}
+{% block isi %}
+{% set status_list = ringkasan|map(attribute='status_intel')|list %}
+{% set warna = [('Tercapai','#1E6B43'),('Berjalan / Sebagian','#C28A12'),('Belum Tercapai','#A12B2B'),('Perlu Evaluasi','#778D7A')] %}
 
+<section class="page" id="dashboard">
+{{ head('Dashboard', 'Ringkasan seluruh periode') }}
 <div class="grid g4">
-  <div class="card kpi"><small>Total program kerja</small><b>{{ programs|length }}</b></div>
-  <div class="card kpi"><small>Total divisi</small><b>{{ divisions|length }}</b></div>
-  <div class="card kpi"><small>Program sudah dievaluasi</small><b>{{ evaluations|length }}</b></div>
-  <div class="card kpi"><small>Serapan anggaran</small><b>{{ serapan_pct }}%</b></div>
+{% for l, v in [('Total program kerja', programs|length), ('Total divisi', divisions|length), ('Evaluasi tercatat', evaluations|length), ('Serapan anggaran', serapan_pct ~ '%')] %}
+<div class="card kpi"><small>{{ l }}</small><b>{{ v }}</b></div>{% endfor %}
 </div>
-
 <div class="grid g2">
-  <div class="card"><h2>Program kerja</h2>
-    {% for item in ringkasan %}
-      <div class="li"><div><b>{{ item.prog.nama_program }}</b><p>{{ item.prog.division.nama_divisi if item.prog.division else '-' }}</p></div><span class="bd s-draf">{{ item.status_intel }}</span></div>
-    {% else %}<p class="sub">Belum ada program kerja.</p>{% endfor %}
-  </div>
-  <div class="card"><h2>Status program</h2>
-    {% for item in ringkasan %}
-      <div class="li"><div><b>{{ item.prog.nama_program }}</b></div><span class="bd s-draf">{{ item.prog.status or '-' }}</span></div>
-    {% else %}<p class="sub">Belum ada status program.</p>{% endfor %}
-  </div>
+<div class="card"><h2>Capaian program per divisi</h2>
+{% for d in divisions %}
+{% set n = namespace(total=0, jumlah=0) %}
+{% for p in d.program %}{% if p.evaluation and p.target_peserta %}{% set e = p.evaluation|sort(attribute='id')|last %}{% set n.total = n.total + (e.realisasi_capaian or 0) / p.target_peserta * 100 %}{% set n.jumlah = n.jumlah + 1 %}{% endif %}{% endfor %}
+{{ bar(d.nama_divisi, (n.total / n.jumlah)|round(1) if n.jumlah else none) }}
+{% else %}<p class="sub">Belum ada divisi.</p>{% endfor %}</div>
+<div class="card"><h2>Status program</h2><div class="row" style="gap:24px">
+{% set g = namespace(awal=0, isi=[]) %}
+{% for s, c in warna %}{% set akhir = g.awal + (status_list|select('equalto', s)|list|length) / ([status_list|length, 1]|max) * 360 %}{% set g.isi = g.isi + [c ~ ' ' ~ g.awal ~ 'deg ' ~ akhir ~ 'deg'] %}{% set g.awal = akhir %}{% endfor %}
+<div class="donut" style="background: {{ 'conic-gradient(' ~ g.isi|join(',') ~ ')' if status_list else 'var(--track)' }}"><span>{{ programs|length }}<br><small>program</small></span></div>
+<ul class="leg">{% for s, c in warna %}<li><i class="dot" style="background: {{ c }}"></i>{{ s }}: {{ status_list|select('equalto', s)|list|length }}</li>{% endfor %}</ul></div></div>
 </div>
+<div class="card"><h2>Anggaran</h2><div class="meta"><div><small>Rencana</small>{{ rp(total_anggaran) }}</div><div><small>Realisasi</small>{{ rp(total_realisasi) }}</div></div></div>
+</section>
 
-<div class="card">
-  <div class="row" style="justify-content:space-between"><h2>Evaluasi terbaru</h2><a class="lk" href="{{ url_for('evaluasi') }}">Buka evaluasi</a></div>
-  {% for evaluation in evaluations %}
-    <div class="li"><div><b>{{ evaluation.program.nama_program if evaluation.program else '-' }}</b><p>Capaian: {{ evaluation.realisasi_capaian or 0 }}</p></div><span class="bd s-draf">{{ evaluation.tanggal_evaluasi or '-' }}</span></div>
-  {% else %}<p class="sub">Belum ada evaluasi.</p>{% endfor %}
+<section class="page" id="periode">
+{{ head('Periode kepengurusan', 'Hanya satu periode aktif pada satu waktu') }}
+<div class="grid g21">
+<div class="card"><div class="tw"><table><tr><th>Periode</th><th>Tahun</th><th>Status</th><th>Aksi</th></tr>
+{% for p in periods %}<tr><td>{{ p.nama_periode }}</td><td>{{ p.tahun_mulai or '-' }} - {{ p.tahun_selesai or '-' }}</td><td><span class="bd {{ 's-selesai' if p.is_active else 's-draf' }}">{{ 'Aktif' if p.is_active else 'Tidak aktif' }}</span></td>
+<td><a class="lk" href="{{ url_for('edit_period', id=p.id) }}">Edit</a> {{ hapus(url_for('delete_period', id=p.id), 'Hapus periode ini?') }}</td></tr>
+{% else %}<tr><td colspan="4">Belum ada periode.</td></tr>{% endfor %}</table></div></div>
+<form class="card" method="post" action="{{ url_for('create_period') }}#periode"><h2>Tambah periode</h2>
+<label>Nama periode</label><input name="nama_periode" maxlength="50" required placeholder="2026/2027">
+<label>Tahun mulai</label><input name="tahun_mulai" type="number">
+<label>Tahun selesai</label><input name="tahun_selesai" type="number">
+<label><input type="checkbox" name="is_active" style="width:auto"> Jadikan aktif</label>
+<button class="btn">Simpan periode</button></form>
 </div>
+</section>
+
+<section class="page" id="divisi">
+{{ head('Divisi', 'Susunan divisi organisasi') }}
+<div class="grid g21">
+<div class="card"><div class="tw"><table><tr><th>Divisi</th><th>Deskripsi</th><th>Program</th><th>Aksi</th></tr>
+{% for d in divisions %}<tr><td><b>{{ d.nama_divisi }}</b></td><td>{{ d.deskripsi or '-' }}</td><td>{{ d.program|length }}</td>
+<td><a class="lk" href="{{ url_for('edit_division', id=d.id) }}">Edit</a> {{ hapus(url_for('delete_division', id=d.id), 'Hapus divisi ini?') }}</td></tr>
+{% else %}<tr><td colspan="4">Belum ada divisi.</td></tr>{% endfor %}</table></div></div>
+<form class="card" method="post" action="{{ url_for('create_division') }}#divisi"><h2>Tambah divisi</h2>
+<label>Nama divisi</label><input name="nama_divisi" maxlength="100" required>
+<label>Deskripsi</label><textarea name="deskripsi" rows="3"></textarea>
+<p><button class="btn">Simpan divisi</button></p></form>
+</div>
+</section>
+
+<section class="page" id="program">
+{{ head('Program kerja', 'Tambah dan kelola program kerja') }}
+<div class="grid g21">
+<div class="card"><div class="tw"><table><tr><th>Program</th><th>Divisi</th><th>Anggaran</th><th>Status</th><th>Hasil</th><th>Aksi</th></tr>
+{% for r in ringkasan %}<tr><td><a class="lk" href="{{ url_for('detail_program', id=r.prog.id) }}">{{ r.prog.nama_program }}</a></td><td>{{ r.prog.division.nama_divisi }}</td><td>{{ rp(r.prog.anggaran_rencana) }}</td><td>{{ r.prog.status }}</td><td>{{ r.status_intel }}</td>
+<td><a class="lk" href="{{ url_for('edit_program', id=r.prog.id) }}">Edit</a> {{ hapus(url_for('delete_program', id=r.prog.id), 'Hapus program ini?') }}</td></tr>
+{% else %}<tr><td colspan="6">Belum ada program.</td></tr>{% endfor %}</table></div></div>
+<form class="card" method="post" action="{{ url_for('create_program') }}#program"><h2>Tambah program</h2>
+{% if not periods or not divisions %}<div class="note">Buat periode dan divisi terlebih dahulu.</div>{% endif %}
+<label>Nama program</label><input name="nama_program" maxlength="150" required>
+<label>Periode</label><select name="period_id" required>{% for p in periods %}<option value="{{ p.id }}" {{ 'selected' if p.is_active }}>{{ p.nama_periode }}</option>{% endfor %}</select>
+<label>Divisi</label><select name="division_id" required>{% for d in divisions %}<option value="{{ d.id }}">{{ d.nama_divisi }}</option>{% endfor %}</select>
+<label>Deskripsi</label><textarea name="deskripsi" rows="2"></textarea>
+<label>Target peserta</label><input name="target_peserta" type="number" min="0">
+<label>Anggaran rencana (Rp)</label><input name="anggaran_rencana" type="number" min="0">
+<label>Tanggal mulai</label><input name="tanggal_mulai" type="date">
+<label>Tanggal selesai</label><input name="tanggal_selesai" type="date">
+<label>Status</label><select name="status"><option value="planned">planned</option><option value="ongoing">ongoing</option><option value="completed">completed</option></select>
+<p><button class="btn">Simpan program</button></p></form>
+</div>
+</section>
+{% endblock %}
+{% block js %}
+<script>
+function tampil(){const s=[...document.querySelectorAll('section.page')];const k=s.some(x=>x.id==location.hash.slice(1))?location.hash.slice(1):'dashboard';
+s.forEach(x=>x.hidden=x.id!=k);document.querySelectorAll('nav a[data-k]').forEach(a=>a.classList.toggle('on',a.dataset.k==k));scrollTo(0,0)}
+addEventListener('hashchange',tampil);tampil();
+</script>
 {% endblock %}

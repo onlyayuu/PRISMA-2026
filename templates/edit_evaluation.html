@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block isi %}
+<form class="card" method="post"><h2>Edit evaluasi</h2>
+<label>Realisasi capaian</label><input name="realisasi_capaian" type="number" min="0" value="{{ e.realisasi_capaian }}">
+<label>Realisasi anggaran</label><input name="realisasi_anggaran" type="number" min="0" step="0.01" value="{{ e.realisasi_anggaran }}">
+<label>Tanggal evaluasi</label><input name="tanggal_evaluasi" type="date" value="{{ e.tanggal_evaluasi or '' }}">
+<label>Hasil kegiatan</label><textarea name="hasil_kegiatan" rows="3">{{ e.hasil_kegiatan or '' }}</textarea>
+<label>Kendala</label><textarea name="kendala" rows="3">{{ e.kendala or '' }}</textarea>
+<p><button class="btn">Simpan</button></p></form>
+{% endblock %}

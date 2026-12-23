@@ -1,0 +1,7 @@
+{% extends 'base.html' %}
+{% block isi %}
+<form class="card" method="post"><h2>Edit divisi</h2>
+<label>Nama divisi</label><input name="nama_divisi" value="{{ d.nama_divisi }}" required>
+<label>Deskripsi</label><textarea name="deskripsi" rows="3">{{ d.deskripsi or '' }}</textarea>
+<p><button class="btn">Simpan</button></p></form>
+{% endblock %}
