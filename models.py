@@ -9,8 +9,15 @@ class periods(db.Model):
     nama_periode = db.Column(db.String(50), nullable=False)
     tahun_mulai = db.Column(db.Integer)
     tahun_selesai = db.Column(db.Integer)
+    ketua_id = db.Column(
+        db.Integer,
+        db.ForeignKey("division_members.id", use_alter=True, name="fk_periods_ketua_id"),
+        nullable=True,
+    )
     is_active = db.Column(db.Boolean, default=False)
     created_at = db.Column(db.DateTime, default=datetime.now)
+
+    ketua = db.relationship("division_members", foreign_keys=[ketua_id], post_update=True)
 
 class divisions(db.Model):
     __tablename__ = "divisions"
@@ -18,6 +25,25 @@ class divisions(db.Model):
     nama_divisi = db.Column(db.String(100), unique=True, nullable=False)
     deskripsi = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.now)
+
+class division_members(db.Model):
+    __tablename__ = "division_members"
+    id = db.Column(db.Integer, primary_key=True)
+    period_id = db.Column(db.Integer, db.ForeignKey("periods.id"), nullable=True)
+    division_id = db.Column(db.Integer, db.ForeignKey("divisions.id"), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
+    nama = db.Column(db.String(100), nullable=False)
+    jabatan = db.Column(db.String(100), default="Anggota")
+    peran_akses = db.Column(db.String(30), default="Anggota")  # "Kepala" | "Anggota"
+    created_at = db.Column(db.DateTime, default=datetime.now)
+
+    period = db.relationship(
+        "periods",
+        foreign_keys=[period_id],
+        backref=db.backref("division_member", foreign_keys=[period_id]),
+    )
+    division = db.relationship("divisions", backref="members")
+    user = db.relationship("users", backref="division_memberships")
 
 class programs(db.Model):
     __tablename__ = "programs"

@@ -7,7 +7,15 @@ from flask import Flask, render_template, request, redirect, url_for, session, f
 from werkzeug.security import check_password_hash
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from models import db, periods, divisions, programs, evaluations, users
+from models import (
+    db,
+    periods,
+    divisions,
+    division_members,
+    programs,
+    evaluations,
+    users,
+)
 from data_evaluasi import ambil_data_evaluasi
 from engine import analisis
 
@@ -69,7 +77,7 @@ def ke_tanggal(val):
         return None
 
 
-def hapus(obj, label, pesan_fk):
+def hapus(obj, label, pesan_fk, anchor=''):
     try:
         db.session.delete(obj)
         db.session.commit()
@@ -77,7 +85,7 @@ def hapus(obj, label, pesan_fk):
     except IntegrityError:
         db.session.rollback()
         flash(pesan_fk)
-    return redirect(url_for('dashboard'))
+    return redirect(url_for('dashboard') + anchor)
 
 
 def login_required(fn):
@@ -145,6 +153,7 @@ def logout():
 def dashboard():
     period_list = periods.query.order_by(periods.id.desc()).all()
     division_list = divisions.query.order_by(divisions.nama_divisi.asc()).all()
+    member_list = division_members.query.order_by(division_members.nama.asc()).all()
     program_list = programs.query.order_by(programs.id.desc()).all()
     eval_list = evaluations.query.order_by(evaluations.id.desc()).all()
 
@@ -173,6 +182,7 @@ def dashboard():
         username=session.get('username'),
         periods=period_list,
         divisions=division_list,
+        members=member_list,
         programs=program_list,
         evaluations=eval_list,
         ringkasan=ringkasan,
@@ -182,26 +192,37 @@ def dashboard():
     )
 
 
+# === PERIODS ===
 @app.route('/periods', methods=['POST'])
 @login_required
 def create_period():
     nama = request.form.get('nama_periode', '').strip()
     mulai = ke_int(request.form.get('tahun_mulai'))
     selesai = ke_int(request.form.get('tahun_selesai'))
+    tgl_mulai = ke_tanggal(request.form.get('tanggal_mulai'))
+    tgl_selesai = ke_tanggal(request.form.get('tanggal_selesai'))
+    ketua_id = ke_int(request.form.get('ketua_id'))
+    if mulai is None and tgl_mulai:
+        mulai = tgl_mulai.year
+    if selesai is None and tgl_selesai:
+        selesai = tgl_selesai.year
     is_active = bool(request.form.get('is_active'))
 
     if not nama:
         flash('Nama periode wajib diisi.')
-        return redirect(url_for('dashboard'))
+        return redirect(url_for('dashboard') + '#periode')
 
     if (mulai is not None and selesai is not None) and selesai < mulai:
         flash('Tahun selesai tidak boleh lebih kecil dari tahun mulai.')
-        return redirect(url_for('dashboard'))
+        return redirect(url_for('dashboard') + '#periode')
+
+    valid_ketua_id = ketua_id if (ketua_id and db.session.get(division_members, ketua_id)) else None
 
     baru = periods(
         nama_periode=nama,
         tahun_mulai=mulai,
         tahun_selesai=selesai,
+        ketua_id=valid_ketua_id,
         is_active=is_active,
     )
     db.session.add(baru)
@@ -212,30 +233,66 @@ def create_period():
 
     db.session.commit()
     flash('Periode ditambahkan.')
-    return redirect(url_for('dashboard'))
+    return redirect(url_for('dashboard') + '#periode')
 
 
 @app.route('/periods/<int:id>/edit', methods=['GET', 'POST'])
 @login_required
 def edit_period(id):
     p = db.get_or_404(periods, id)
+
+    anggota_list = (
+        division_members.query
+        .filter_by(period_id=p.id)
+        .order_by(division_members.nama.asc())
+        .all()
+    )
+    if not anggota_list:
+        anggota_list = division_members.query.order_by(division_members.nama.asc()).all()
+
+    default_ketua = None
+    for m in anggota_list:
+        nama_div = (m.division.nama_divisi or '').lower() if m.division else ''
+        jab = (m.jabatan or '').lower()
+        if 'bph' in nama_div and 'ketua' in jab and m.period_id == p.id:
+            default_ketua = m
+            break
+    if not default_ketua:
+        for m in anggota_list:
+            nama_div = (m.division.nama_divisi or '').lower() if m.division else ''
+            jab = (m.jabatan or '').lower()
+            if 'bph' in nama_div and 'ketua' in jab:
+                default_ketua = m
+                break
+
+    selected_ketua_id = p.ketua_id or (default_ketua.id if default_ketua else None)
+
     if request.method == 'POST':
         nama = request.form.get('nama_periode', '').strip()
         mulai = ke_int(request.form.get('tahun_mulai'))
         selesai = ke_int(request.form.get('tahun_selesai'))
+        ketua_id = ke_int(request.form.get('ketua_id'))
+
         if not nama or mulai is None or selesai is None or selesai < mulai:
             flash('Isi nama dan tahun dengan benar.')
         else:
             p.nama_periode = nama
             p.tahun_mulai = mulai
             p.tahun_selesai = selesai
+            p.ketua_id = ketua_id if (ketua_id and db.session.get(division_members, ketua_id)) else None
             p.is_active = bool(request.form.get('is_active'))
             if p.is_active:
                 periods.query.filter(periods.id != p.id).update({'is_active': False})
             db.session.commit()
             flash('Periode diperbarui.')
-            return redirect(url_for('dashboard'))
-    return render_template('edit_period.html', p=p)
+            return redirect(url_for('dashboard') + '#periode')
+
+    return render_template(
+        'edit_period.html',
+        p=p,
+        anggota_list=anggota_list,
+        selected_ketua_id=selected_ketua_id,
+    )
 
 
 @app.route('/periods/<int:id>/delete', methods=['POST'])
@@ -245,19 +302,21 @@ def delete_period(id):
         db.get_or_404(periods, id),
         'Periode',
         'Periode masih dipakai program, tidak bisa dihapus.',
+        anchor='#periode',
     )
 
 
+# === DIVISIONS ===
 @app.route('/divisions', methods=['POST'])
 @login_required
 def create_division():
     nama = request.form.get('nama_divisi', '').strip()
     if not nama:
         flash('Nama divisi wajib diisi.')
-        return redirect(url_for('dashboard'))
+        return redirect(url_for('dashboard') + '#divisi')
     if divisions.query.filter_by(nama_divisi=nama).first():
         flash('Nama divisi sudah ada.')
-        return redirect(url_for('dashboard'))
+        return redirect(url_for('dashboard') + '#divisi')
 
     db.session.add(divisions(
         nama_divisi=nama,
@@ -265,7 +324,7 @@ def create_division():
     ))
     db.session.commit()
     flash('Divisi ditambahkan.')
-    return redirect(url_for('dashboard'))
+    return redirect(url_for('dashboard') + '#divisi')
 
 
 @app.route('/divisions/<int:id>/edit', methods=['GET', 'POST'])
@@ -286,7 +345,7 @@ def edit_division(id):
             d.deskripsi = request.form.get('deskripsi', '').strip()
             db.session.commit()
             flash('Divisi diperbarui.')
-            return redirect(url_for('dashboard'))
+            return redirect(url_for('dashboard') + '#divisi')
     return render_template('edit_division.html', d=d)
 
 
@@ -297,8 +356,91 @@ def delete_division(id):
         db.get_or_404(divisions, id),
         'Divisi',
         'Divisi masih dipakai program, tidak bisa dihapus.',
+        anchor='#divisi',
     )
 
+
+# === DIVISION MEMBERS ===
+@app.route('/divisions/members/create', methods=['POST'])
+@login_required
+def create_division_member():
+    f = request.form
+    did = ke_int(f.get('division_id'))
+    pid = ke_int(f.get('period_id'))
+    nama = f.get('nama', '').strip()
+    jabatan = f.get('jabatan', '').strip() or 'Anggota'
+    peran = f.get('peran_akses', 'Anggota').strip()
+    if peran not in ('Kepala', 'Anggota'):
+        peran = 'Anggota'
+
+    if not did or not db.session.get(divisions, did):
+        flash('Divisi tidak valid.')
+        return redirect(url_for('dashboard') + '#divisi')
+    if not nama:
+        flash('Nama anggota wajib diisi.')
+        return redirect(url_for('dashboard') + '#divisi')
+
+    valid_pid = pid if (pid and db.session.get(periods, pid)) else None
+
+    db.session.add(division_members(
+        division_id=did,
+        period_id=valid_pid,
+        nama=nama,
+        jabatan=jabatan,
+        peran_akses=peran,
+    ))
+    db.session.commit()
+    flash('Anggota ditambahkan.')
+    if valid_pid:
+        return redirect(url_for('dashboard', period_id=valid_pid) + '#divisi')
+    return redirect(url_for('dashboard') + '#divisi')
+
+
+@app.route('/divisions/members/<int:id>/edit', methods=['POST'])
+@login_required
+def edit_division_member(id):
+    m = db.get_or_404(division_members, id)
+    f = request.form
+    nama = f.get('nama', '').strip()
+    jabatan = f.get('jabatan', '').strip() or 'Anggota'
+    peran = f.get('peran_akses', 'Anggota').strip()
+    pid = ke_int(f.get('period_id'))
+    did = ke_int(f.get('division_id'))
+
+    if not nama:
+        flash('Nama anggota wajib diisi.')
+        return redirect(url_for('dashboard') + '#divisi')
+
+    m.nama = nama
+    m.jabatan = jabatan
+    m.peran_akses = peran if peran in ('Kepala', 'Anggota') else 'Anggota'
+    if did and db.session.get(divisions, did):
+        m.division_id = did
+    if pid and db.session.get(periods, pid):
+        m.period_id = pid
+
+    db.session.commit()
+    flash('Anggota diperbarui.')
+    if m.period_id:
+        return redirect(url_for('dashboard', period_id=m.period_id) + '#divisi')
+    return redirect(url_for('dashboard') + '#divisi')
+
+
+@app.route('/divisions/members/<int:id>/delete', methods=['POST'])
+@login_required
+def delete_division_member(id):
+    m = db.get_or_404(division_members, id)
+    pid = m.period_id
+    periods.query.filter_by(ketua_id=m.id).update({'ketua_id': None})
+    db.session.delete(m)
+    db.session.commit()
+    flash('Anggota dihapus.')
+    if pid:
+        return redirect(url_for('dashboard', period_id=pid) + '#divisi')
+    return redirect(url_for('dashboard') + '#divisi')
+
+
+# === PROGRAMS ===
 @app.route('/programs', methods=['POST'])
 @login_required
 def create_program():
@@ -337,7 +479,7 @@ def create_program():
         ))
         db.session.commit()
         flash('Program ditambahkan.')
-    return redirect(url_for('dashboard'))
+    return redirect(url_for('dashboard') + '#program')
 
 
 @app.route('/programs/<int:id>/edit', methods=['GET', 'POST'])
@@ -378,7 +520,7 @@ def edit_program(id):
             p.status = status
             db.session.commit()
             flash('Program diperbarui.')
-            return redirect(url_for('dashboard'))
+            return redirect(url_for('dashboard') + '#program')
     return render_template(
         'edit_program.html', p=p,
         period_list=periods.query.order_by(periods.id.desc()).all(),
@@ -393,8 +535,11 @@ def delete_program(id):
         db.get_or_404(programs, id),
         'Program',
         'Program masih dipakai evaluasi, tidak bisa dihapus.',
+        anchor='#program',
     )
 
+
+# === EVALUATIONS ===
 @app.route('/evaluations', methods=['POST'])
 @login_required
 def create_evaluation():
@@ -464,34 +609,74 @@ def delete_evaluation(id):
 @app.route('/evaluasi')
 @login_required
 def evaluasi():
-    program_list = programs.query.order_by(programs.id.desc()).all()
-    daftar = [
-        {
-            'id': p.id,
-            'nama': p.nama_program,
-        }
-        for p in program_list
-    ]
+    completed_query = (
+        programs.query
+        .filter(programs.status == 'completed')
+        .order_by(programs.id.desc())
+        .all()
+    )
+
+    completed_programs = []
+    for prog in completed_query:
+        evals = sorted(prog.evaluation or [], key=lambda e: e.id or 0)
+        latest_ev = evals[-1] if evals else None
+
+        if prog.tanggal_mulai and prog.tanggal_selesai:
+            jadwal = (
+                f"{prog.tanggal_mulai.strftime('%d %b %Y')} "
+                f"s/d {prog.tanggal_selesai.strftime('%d %b %Y')}"
+            )
+        elif prog.tanggal_mulai:
+            jadwal = prog.tanggal_mulai.strftime('%d %b %Y')
+        else:
+            jadwal = 'Sepanjang periode'
+
+        completed_programs.append({
+            'id': prog.id,
+            'nama': prog.nama_program,
+            'divisi': prog.division.nama_divisi if prog.division else '-',
+            'jadwal': jadwal,
+            'anggaran': float(prog.anggaran_rencana or 0),
+            'status': str(prog.status or 'completed'),
+            'indikator': [('Peserta', prog.target_peserta or 0)],
+            'sudah_dievaluasi': len(evals) > 0,
+            'evaluation': [
+                {
+                    'id': e.id,
+                    'tanggal_evaluasi': e.tanggal_evaluasi.strftime('%d %b %Y') if e.tanggal_evaluasi else '',
+                    'realisasi_capaian': e.realisasi_capaian or 0,
+                    'realisasi_anggaran': float(e.realisasi_anggaran or 0),
+                    'hasil_kegiatan': e.hasil_kegiatan or '',
+                    'kendala': e.kendala or '',
+                }
+                for e in evals
+            ],
+            'latest_evaluation': (
+                {
+                    'id': latest_ev.id,
+                    'tanggal_evaluasi': latest_ev.tanggal_evaluasi.strftime('%d %b %Y') if latest_ev.tanggal_evaluasi else '',
+                    'realisasi_capaian': latest_ev.realisasi_capaian or 0,
+                    'realisasi_anggaran': float(latest_ev.realisasi_anggaran or 0),
+                    'hasil_kegiatan': latest_ev.hasil_kegiatan or '',
+                    'kendala': latest_ev.kendala or '',
+                }
+                if latest_ev else None
+            ),
+        })
 
     pid = ke_int(request.args.get('id'))
-    p = db.session.get(programs, pid) if pid else (program_list[0] if program_list else None)
-    selected = None
-    if p:
-        selected = {
-            'id': p.id,
-            'nama': p.nama_program,
-            'divisi': p.division.nama_divisi if p.division else '-',
-            'jadwal': (
-                f"{p.tanggal_mulai.strftime('%d %b %Y') if p.tanggal_mulai else '-'}"
-                f" s/d "
-                f"{p.tanggal_selesai.strftime('%d %b %Y') if p.tanggal_selesai else '-'}"
-            ),
-            'anggaran': p.anggaran_rencana or 0,
-            'status': p.status or 'planned',
-            'indikator': [('Peserta', p.target_peserta or 0)],
-        }
+    selected = next((x for x in completed_programs if x['id'] == pid), None)
+    if selected is None and completed_programs:
+        selected = completed_programs[0]
 
-    return render_template('evalusai.html', daftar=daftar, p=selected)
+    daftar = [{'id': x['id'], 'nama': x['nama']} for x in completed_programs]
+
+    return render_template(
+        'evaluasi.html',
+        completed_programs=completed_programs,
+        daftar=daftar,
+        p=selected,
+    )
 
 
 @app.route('/evaluasi/<int:pid>', methods=['POST'])
@@ -503,7 +688,7 @@ def kirim_evaluasi(pid):
 
     if realisasi is None or realisasi < 0 or real_anggaran is None:
         flash('Realisasi dan anggaran harus berupa angka yang valid.')
-        return redirect(url_for('evaluasi', id=pid))
+        return redirect(url_for('evaluasi'))
 
     db.session.add(evaluations(
         program_id=p.id,
@@ -515,7 +700,8 @@ def kirim_evaluasi(pid):
     ))
     db.session.commit()
     flash('Evaluasi berhasil disimpan.')
-    return redirect(url_for('detail_program', id=pid))
+    return redirect(url_for('evaluasi'))
+
 
 @app.route('/programs/<int:id>')
 @login_required
@@ -535,24 +721,24 @@ def detail_program(id):
         status=hitung_status_proker(p),
     )
 
+
 @app.route('/analisis')
 @login_required
 def halaman_analisis():
     pid = ke_int(request.args.get('period_id'))
-    did = ke_int(request.args.get('division_id'))
+    if pid:
+        return redirect(url_for('dashboard', period_id=pid) + '#analisis')
+    return redirect(url_for('dashboard') + '#analisis')
 
-    try:
-        hasil = analisis(ambil_data_evaluasi(pid, did))
-    except Exception:
-        app.logger.exception('Intelligence Engine gagal memproses data')
-        flash('Analisis gagal diproses.')
-        return redirect(url_for('dashboard'))
 
-    return render_template(
-        'analisis.html', hasil=hasil, pid=pid, did=did,
-        period_list=periods.query.order_by(periods.id.desc()).all(),
-        division_list=divisions.query.order_by(divisions.nama_divisi).all(),
-    )
+@app.route('/rekomendasi')
+@login_required
+def halaman_rekomendasi():
+    pid = ke_int(request.args.get('period_id'))
+    if pid:
+        return redirect(url_for('dashboard', period_id=pid) + '#rekomendasi')
+    return redirect(url_for('dashboard') + '#rekomendasi')
+
 
 if __name__ == '__main__':
     app.run(debug=True)

@@ -1,14 +1,46 @@
 {% extends 'base.html' %}
 {% block isi %}
-<form class="card" method="post"><h2>Edit program</h2>
-<label>Nama program</label><input name="nama_program" value="{{ p.nama_program }}" maxlength="150" required>
-<label>Periode</label><select name="period_id">{% for x in period_list %}<option value="{{ x.id }}" {{ 'selected' if x.id == p.period_id }}>{{ x.nama_periode }}</option>{% endfor %}</select>
-<label>Divisi</label><select name="division_id">{% for x in division_list %}<option value="{{ x.id }}" {{ 'selected' if x.id == p.division_id }}>{{ x.nama_divisi }}</option>{% endfor %}</select>
-<label>Deskripsi</label><textarea name="deskripsi" rows="3">{{ p.deskripsi or '' }}</textarea>
-<label>Target peserta</label><input name="target_peserta" type="number" min="0" value="{{ p.target_peserta or 0 }}">
-<label>Anggaran rencana (Rp)</label><input name="anggaran_rencana" type="number" min="0" step="0.01" value="{{ p.anggaran_rencana or 0 }}">
-<label>Tanggal mulai</label><input name="tanggal_mulai" type="date" value="{{ p.tanggal_mulai or '' }}">
-<label>Tanggal selesai</label><input name="tanggal_selesai" type="date" value="{{ p.tanggal_selesai or '' }}">
-<label>Status</label><select name="status">{% for s in ['planned','ongoing','completed'] %}<option {{ 'selected' if s == p.status }}>{{ s }}</option>{% endfor %}</select>
-<p><button class="btn">Simpan</button></p></form>
+<form class="card" method="post">
+  <h2>Edit program</h2>
+  <label>Nama program</label>
+  <input name="nama_program" value="{{ p.nama_program }}" maxlength="150" required>
+
+  <label>Periode</label>
+  <select name="period_id">
+    {% for x in period_list %}
+      <option value="{{ x.id }}" {{ 'selected' if x.id == p.period_id }}>{{ x.nama_periode }}</option>
+    {% endfor %}
+  </select>
+
+  <label>Divisi</label>
+  <select name="division_id">
+    {% for x in division_list %}
+      <option value="{{ x.id }}" {{ 'selected' if x.id == p.division_id }}>{{ x.nama_divisi }}</option>
+    {% endfor %}
+  </select>
+
+  <label>Deskripsi</label>
+  <textarea name="deskripsi" rows="3">{{ p.deskripsi or '' }}</textarea>
+
+  <label>Target peserta</label>
+  <input name="target_peserta" type="number" min="0" value="{{ p.target_peserta or 0 }}">
+
+  <label>Anggaran rencana (Rp)</label>
+  <input name="anggaran_rencana" type="number" min="0" step="0.01" value="{{ p.anggaran_rencana or 0 }}">
+
+  <label>Tanggal mulai</label>
+  <input name="tanggal_mulai" type="date" value="{{ p.tanggal_mulai or '' }}">
+
+  <label>Tanggal selesai</label>
+  <input name="tanggal_selesai" type="date" value="{{ p.tanggal_selesai or '' }}">
+
+  <label>Status</label>
+  <select name="status">
+    {% for s in ['planned', 'ongoing', 'completed'] %}
+      <option value="{{ s }}" {{ 'selected' if s == p.status }}>{{ s }}</option>
+    {% endfor %}
+  </select>
+
+  <p><button class="btn" type="submit">Simpan</button></p>
+</form>
 {% endblock %}

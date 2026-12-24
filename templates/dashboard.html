@@ -1,91 +1,1491 @@
 {% extends 'base.html' %}
 {% macro rp(n) %}Rp {{ "{:,.0f}".format(n or 0).replace(",", ".") }}{% endmacro %}
-{% macro head(t, s) %}<div class="head"><div><h1>{{ t }}</h1><p class="sub">{{ s }}</p></div></div>{% endmacro %}
-{% macro badge(s) %}<span class="bd s-{{ s }}">{{ s|capitalize }}</span>{% endmacro %}
-{% macro bar(nama, v) %}<div class="bar"><span>{{ nama }}</span><div class="tr"><i style="width: {{ [v or 0, 100]|min }} %"></i></div><b>{{ '-' if v is none else v ~ '%' }}</b></div>{% endmacro %}
-{% macro hapus(url, pesan) %}<form class="inline" method="post" action="{{ url }}" data-confirm="{{ pesan }}"><button>Hapus</button></form>{% endmacro %}
+{% macro head(t, s) %}
+  <div class="head">
+    <div>
+      <h1>{{ t }}</h1>
+      <p class="sub">{{ s }}</p>
+    </div>
+    {% if caller is defined %}<div class="row">{{ caller() }}</div>{% endif %}
+  </div>
+{% endmacro %}
+{% macro bar(nama, v) %}
+  <div class="bar">
+    <span>{{ nama }}</span>
+    <div class="tr"><i data-pct="{{ [v or 0, 100]|min }}"></i></div>
+    <b>{{ '-' if v is none else (v|round(0)|int) ~ '%' }}</b>
+  </div>
+{% endmacro %}
+{% macro hapus(url, pesan) %}
+  <form class="inline" method="post" action="{{ url }}" data-confirm="{{ pesan }}">
+    <button class="btn danger" type="submit">Hapus</button>
+  </form>
+{% endmacro %}
+
 {% block isi %}
-{% set status_list = ringkasan|map(attribute='status_intel')|list %}
-{% set warna = [('Tercapai','#1E6B43'),('Berjalan / Sebagian','#C28A12'),('Belum Tercapai','#A12B2B'),('Perlu Evaluasi','#778D7A')] %}
+{% set raw_period_id = request.args.get('period_id', '')|string|trim %}
+{% set parsed_period_id = raw_period_id|int if raw_period_id.isdigit() else none %}
+
+{% set ns = namespace(
+  selected_period_id=parsed_period_id,
+  active_period=none,
+  filtered_programs=[],
+  completed_programs=[],
+  pending_count=0,
+  evaluated_prog_ids=[],
+  capaian_sum=0,
+  capaian_cnt=0,
+  anggaran_rencana=0,
+  anggaran_realisasi=0,
+  status_counts={'planned': 0, 'ongoing': 0, 'completed': 0},
+  div_stats=[],
+  insights=[],
+  recommendations=[],
+  queue_items=[],
+  proker_analyses=[]
+) %}
+
+{% for p in periods %}
+  {% if p.is_active and ns.active_period is none %}{% set ns.active_period = p %}{% endif %}
+{% endfor %}
+{% if ns.selected_period_id is none and ns.active_period is not none %}
+  {% set ns.selected_period_id = ns.active_period.id %}
+{% endif %}
+
+{% for p in programs %}
+  {% if ns.selected_period_id is none or p.period_id == ns.selected_period_id %}
+    {% set ns.filtered_programs = ns.filtered_programs + [p] %}
+    {% set ns.anggaran_rencana = ns.anggaran_rencana + (p.anggaran_rencana or 0) %}
+    {% set st = (p.status or 'planned')|lower %}
+    {% set st_norm = 'completed' if st in ['completed', 'complete'] else ('ongoing' if st in ['ongoing', 'on going'] else 'planned') %}
+    {% if st_norm in ns.status_counts %}
+      {% set _ = ns.status_counts.update({st_norm: ns.status_counts[st_norm] + 1}) %}
+    {% endif %}
+    {% if st_norm == 'planned' %}
+      {% set ns.pending_count = ns.pending_count + 1 %}
+      {% set ns.queue_items = ns.queue_items + [p] %}
+    {% endif %}
+
+    {% set latest_eval = (p.evaluation|sort(attribute='id'))|last if p.evaluation else none %}
+    {% if latest_eval %}
+      {% if p.id not in ns.evaluated_prog_ids %}
+        {% set ns.evaluated_prog_ids = ns.evaluated_prog_ids + [p.id] %}
+      {% endif %}
+      {% set ns.anggaran_realisasi = ns.anggaran_realisasi + (latest_eval.realisasi_anggaran or 0) %}
+      {% if p.target_peserta and p.target_peserta > 0 %}
+        {% set pct = ((latest_eval.realisasi_capaian or 0) / p.target_peserta) * 100 %}
+        {% set ns.capaian_sum = ns.capaian_sum + pct %}
+        {% set ns.capaian_cnt = ns.capaian_cnt + 1 %}
+      {% endif %}
+    {% endif %}
+
+    {% if st_norm == 'completed' %}
+      {% set ns.completed_programs = ns.completed_programs + [p] %}
+      {% set target_p = p.target_peserta or 0 %}
+      {% set real_p = (latest_eval.realisasi_capaian or 0) if latest_eval else 0 %}
+      {% set pct_p = ((real_p / target_p) * 100)|round(0)|int if (latest_eval and target_p > 0) else 0 %}
+      {% set plan_p = (p.anggaran_rencana or 0)|float %}
+      {% set real_ang_p = (latest_eval.realisasi_anggaran or 0)|float if latest_eval else 0 %}
+      {% set serapan_p = ((real_ang_p / plan_p) * 100)|round(0)|int if (latest_eval and plan_p > 0) else 0 %}
+      {% set kendala_p = (latest_eval.kendala or '').strip() if latest_eval else '' %}
+      {% set hasil_p = (latest_eval.hasil_kegiatan or '').strip() if latest_eval else '' %}
+
+      {% if not latest_eval %}
+        {% set status_analisa = 'Belum dievaluasi' %}
+        {% set badge_analisa = 's-menunggu' %}
+        {% set ringkasan_analisa = 'Program sudah selesai, namun evaluasi belum diinput. Jalankan evaluasi dulu agar hasil analisa per proker akurat.' %}
+        {% set saran_angkatan = 'Lengkapi realisasi peserta, anggaran, dan kendala akhir kegiatan sebagai arsip angkatan berikutnya.' %}
+        {% set prio_rec = 'Prioritas sedang' %}
+        {% set prio_cls = 's-menunggu' %}
+      {% elif pct_p < 60 or serapan_p > 110 %}
+        {% set status_analisa = 'Risiko' %}
+        {% set badge_analisa = 's-risiko' %}
+        {% set ringkasan_analisa = 'Capaian ' ~ pct_p ~ '% dari target (' ~ real_p ~ '/' ~ target_p ~ ') dengan serapan anggaran ' ~ serapan_p ~ '%.' %}
+        {% set saran_angkatan = 'Evaluasi ulang timeline publikasi, estimasi RAB, dan PIC teknis sejak H-30 sebelum pelaksanaan.' %}
+        {% set prio_rec = 'Prioritas tinggi' %}
+        {% set prio_cls = 's-risiko' %}
+      {% elif kendala_p %}
+        {% set status_analisa = 'Perlu perhatian' %}
+        {% set badge_analisa = 's-perhatian' %}
+        {% set ringkasan_analisa = 'Capaian ' ~ pct_p ~ '% tercapai, namun tercatat kendala: ' ~ kendala_p ~ '.' %}
+        {% set saran_angkatan = 'Siapkan mitigasi kendala serupa di awal periode dan kunci koordinasi lintas divisi lebih awal.' %}
+        {% set prio_rec = 'Prioritas sedang' %}
+        {% set prio_cls = 's-menunggu' %}
+      {% else %}
+        {% set status_analisa = 'Kekuatan' %}
+        {% set badge_analisa = 's-kuat' %}
+        {% set ringkasan_analisa = 'Melampaui/memenuhi target (' ~ pct_p ~ '%) dengan serapan anggaran ' ~ serapan_p ~ '%.' %}
+        {% set saran_angkatan = 'Pertahankan alur kerja, SOP, dan format kegiatan ini sebagai rujukan angkatan berikutnya.' %}
+        {% set prio_rec = 'Pertahankan' %}
+        {% set prio_cls = 's-info' %}
+      {% endif %}
+
+      {% set ns.proker_analyses = ns.proker_analyses + [{
+        'id': p.id,
+        'nama': p.nama_program,
+        'divisi': p.division.nama_divisi if p.division else '-',
+        'periode': p.period.nama_periode if p.period else '-',
+        'jadwal': (p.tanggal_mulai.strftime('%d %b %Y') if p.tanggal_mulai else 'Sepanjang periode'),
+        'anggaran_rencana': plan_p,
+        'anggaran_realisasi': real_ang_p,
+        'serapan_pct': serapan_p,
+        'target': target_p,
+        'realisasi': real_p,
+        'capaian_pct': pct_p,
+        'sudah_eval': latest_eval is not none,
+        'kendala': kendala_p or '-',
+        'hasil': hasil_p or '-',
+        'status_analisa': status_analisa,
+        'badge_analisa': badge_analisa,
+        'ringkasan': ringkasan_analisa,
+        'saran': saran_angkatan,
+        'prio_rec': prio_rec,
+        'prio_cls': prio_cls
+      }] %}
+    {% endif %}
+  {% endif %}
+{% endfor %}
+
+{% for d in divisions %}
+  {% set dn = namespace(sum_pct=0, cnt=0, sum_plan=0, sum_real=0, kendala_cnt=0, eval_cnt=0, prog_cnt=0) %}
+  {% for p in d.program %}
+    {% if ns.selected_period_id is none or p.period_id == ns.selected_period_id %}
+      {% set dn.prog_cnt = dn.prog_cnt + 1 %}
+      {% set dn.sum_plan = dn.sum_plan + (p.anggaran_rencana or 0) %}
+      {% if p.evaluation %}
+        {% set le = (p.evaluation|sort(attribute='id'))|last %}
+        {% set dn.eval_cnt = dn.eval_cnt + 1 %}
+        {% set dn.sum_real = dn.sum_real + (le.realisasi_anggaran or 0) %}
+        {% if p.target_peserta and p.target_peserta > 0 %}
+          {% set dn.sum_pct = dn.sum_pct + ((le.realisasi_capaian or 0) / p.target_peserta * 100) %}
+          {% set dn.cnt = dn.cnt + 1 %}
+        {% endif %}
+        {% if le.kendala and le.kendala.strip() %}
+          {% set dn.kendala_cnt = dn.kendala_cnt + 1 %}
+        {% endif %}
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+  {% set avg_pct = (dn.sum_pct / dn.cnt)|round(1) if dn.cnt else none %}
+  {% set ns.div_stats = ns.div_stats + [{
+    'div': d,
+    'avg_pct': avg_pct,
+    'plan': dn.sum_plan,
+    'real': dn.sum_real,
+    'prog_cnt': dn.prog_cnt,
+    'kendala_cnt': dn.kendala_cnt,
+    'eval_cnt': dn.eval_cnt
+  }] %}
+{% endfor %}
+
+{% for item in ns.proker_analyses %}
+  {% set ns.insights = ns.insights + [{
+    'judul': item.nama,
+    'detail': item.divisi ~ ' · ' ~ item.ringkasan,
+    'tag': item.status_analisa,
+    'cls': item.badge_analisa
+  }] %}
+  {% set ns.recommendations = ns.recommendations + [{
+    'id': item.id,
+    'prio': item.prio_rec,
+    'cls': item.prio_cls,
+    'judul': 'Tindak lanjut: ' ~ item.nama,
+    'divisi': item.divisi,
+    'saran': item.saran,
+    'proker_nama': item.nama
+  }] %}
+{% endfor %}
+
+{% set rata_capaian = (ns.capaian_sum / ns.capaian_cnt)|round(0)|int if ns.capaian_cnt else 0 %}
+{% set total_status = ns.filtered_programs|length %}
+{% set pct_planned = (ns.status_counts['planned'] / ([total_status, 1]|max)) * 360 %}
+{% set pct_ongoing = pct_planned + (ns.status_counts['ongoing'] / ([total_status, 1]|max)) * 360 %}
+{% set donut_grad = 'conic-gradient(#C28A12 0deg ' ~ pct_planned ~ 'deg, #1E6B43 ' ~ pct_planned ~ 'deg ' ~ pct_ongoing ~ 'deg, #778D7A ' ~ pct_ongoing ~ 'deg 360deg)' if total_status else '' %}
 
 <section class="page" id="dashboard">
-{{ head('Dashboard', 'Ringkasan seluruh periode') }}
-<div class="grid g4">
-{% for l, v in [('Total program kerja', programs|length), ('Total divisi', divisions|length), ('Evaluasi tercatat', evaluations|length), ('Serapan anggaran', serapan_pct ~ '%')] %}
-<div class="card kpi"><small>{{ l }}</small><b>{{ v }}</b></div>{% endfor %}
-</div>
-<div class="grid g2">
-<div class="card"><h2>Capaian program per divisi</h2>
-{% for d in divisions %}
-{% set n = namespace(total=0, jumlah=0) %}
-{% for p in d.program %}{% if p.evaluation and p.target_peserta %}{% set e = p.evaluation|sort(attribute='id')|last %}{% set n.total = n.total + (e.realisasi_capaian or 0) / p.target_peserta * 100 %}{% set n.jumlah = n.jumlah + 1 %}{% endif %}{% endfor %}
-{{ bar(d.nama_divisi, (n.total / n.jumlah)|round(1) if n.jumlah else none) }}
-{% else %}<p class="sub">Belum ada divisi.</p>{% endfor %}</div>
-<div class="card"><h2>Status program</h2><div class="row" style="gap:24px">
-{% set g = namespace(awal=0, isi=[]) %}
-{% for s, c in warna %}{% set akhir = g.awal + (status_list|select('equalto', s)|list|length) / ([status_list|length, 1]|max) * 360 %}{% set g.isi = g.isi + [c ~ ' ' ~ g.awal ~ 'deg ' ~ akhir ~ 'deg'] %}{% set g.awal = akhir %}{% endfor %}
-<div class="donut" style="background: {{ 'conic-gradient(' ~ g.isi|join(',') ~ ')' if status_list else 'var(--track)' }}"><span>{{ programs|length }}<br><small>program</small></span></div>
-<ul class="leg">{% for s, c in warna %}<li><i class="dot" style="background: {{ c }}"></i>{{ s }}: {{ status_list|select('equalto', s)|list|length }}</li>{% endfor %}</ul></div></div>
-</div>
-<div class="card"><h2>Anggaran</h2><div class="meta"><div><small>Rencana</small>{{ rp(total_anggaran) }}</div><div><small>Realisasi</small>{{ rp(total_realisasi) }}</div></div></div>
+  {% call head('Dashboard', 'Ringkasan program dan hasil analisis periode terpilih') %}
+    <form method="get" action="{{ url_for('dashboard') }}">
+      <select name="period_id" onchange="this.form.submit()" aria-label="Pilih periode">
+        <option value="">Semua periode</option>
+        {% for p in periods %}
+          <option value="{{ p.id }}" {{ 'selected' if ns.selected_period_id == p.id }}>
+            {{ p.nama_periode }}{{ ' (aktif)' if p.is_active else '' }}
+          </option>
+        {% endfor %}
+      </select>
+    </form>
+  {% endcall %}
+
+  <div class="grid g4">
+    <div class="card kpi"><small>Total program kerja</small><b>{{ ns.filtered_programs|length }}</b></div>
+    <div class="card kpi"><small>Menunggu persetujuan</small><b>{{ ns.pending_count }}</b></div>
+    <div class="card kpi"><small>Program sudah dievaluasi</small><b>{{ ns.evaluated_prog_ids|length }}</b></div>
+    <div class="card kpi"><small>Rata-rata capaian</small><b>{{ rata_capaian }}%</b></div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <h2>Capaian program per divisi</h2>
+      {% for item in ns.div_stats %}
+        <div class="searchable-row" data-search="{{ item.div.nama_divisi|lower }}">
+          {{ bar(item.div.nama_divisi, item.avg_pct) }}
+        </div>
+      {% else %}
+        <p class="sub">Belum ada divisi.</p>
+      {% endfor %}
+      <p class="sub" style="margin-top:10px">Persentase capaian indikator tiap divisi</p>
+    </div>
+
+    <div class="card">
+      <h2>Status program</h2>
+      <div class="row" style="gap:24px">
+        <div class="donut" data-donut="{{ donut_grad }}">
+          <span>{{ total_status }}<br><small>program</small></span>
+        </div>
+        <ul class="leg">
+          <li><i class="dot" style="background:#C28A12"></i>Diajukan (planned): {{ ns.status_counts['planned'] }}</li>
+          <li><i class="dot" style="background:#1E6B43"></i>Berjalan (ongoing): {{ ns.status_counts['ongoing'] }}</li>
+          <li><i class="dot" style="background:#778D7A"></i>Selesai (completed): {{ ns.status_counts['completed'] }}</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <h2 style="margin:0">Hasil analisis terbaru</h2>
+        <span class="bd s-info">Intelligence engine</span>
+      </div>
+      {% for ins in ns.insights[:3] %}
+        <div class="li">
+          <div>
+            <b>{{ ins.judul }}</b>
+            <p>{{ ins.detail }}</p>
+          </div>
+          <span class="bd {{ ins.cls }}">{{ ins.tag }}</span>
+        </div>
+      {% else %}
+        <p class="sub">Belum ada evaluasi yang cukup untuk menghasilkan analisis.</p>
+      {% endfor %}
+      <p style="margin:12px 0 0"><a class="lk" href="#analisis">Buka halaman analisis</a></p>
+    </div>
+
+    <div class="card">
+      <h2>Rekomendasi periode berikutnya</h2>
+      {% for rec in ns.recommendations[:3] %}
+        <div class="li">
+          <div class="row">
+            <span class="bd {{ rec.cls }}">{{ rec.prio }}</span>
+            <b>{{ rec.judul }}</b>
+          </div>
+        </div>
+      {% else %}
+        <p class="sub">Rekomendasi akan muncul setelah data evaluasi tersedia.</p>
+      {% endfor %}
+      <p style="margin:12px 0 0"><a class="lk" href="#rekomendasi">Buka halaman rekomendasi</a></p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Menunggu keputusan Anda</h2>
+    {% for p in ns.queue_items[:5] %}
+      <div class="li searchable-row" data-search="{{ (p.nama_program ~ ' ' ~ p.division.nama_divisi)|lower }}">
+        <div>
+          <b>{{ p.nama_program }}</b>
+          <p>{{ p.division.nama_divisi }} · {{ rp(p.anggaran_rencana) }}</p>
+        </div>
+        <a class="lk" href="{{ url_for('edit_program', id=p.id) }}">Tinjau</a>
+      </div>
+    {% else %}
+      <p class="sub">Tidak ada program berstatus planned yang menunggu tinjauan.</p>
+    {% endfor %}
+    <div class="meta">
+      <div><small>Anggaran rencana</small>{{ rp(ns.anggaran_rencana) }}</div>
+      <div><small>Anggaran realisasi</small>{{ rp(ns.anggaran_realisasi) }}</div>
+    </div>
+  </div>
 </section>
 
 <section class="page" id="periode">
-{{ head('Periode kepengurusan', 'Hanya satu periode aktif pada satu waktu') }}
-<div class="grid g21">
-<div class="card"><div class="tw"><table><tr><th>Periode</th><th>Tahun</th><th>Status</th><th>Aksi</th></tr>
-{% for p in periods %}<tr><td>{{ p.nama_periode }}</td><td>{{ p.tahun_mulai or '-' }} - {{ p.tahun_selesai or '-' }}</td><td><span class="bd {{ 's-selesai' if p.is_active else 's-draf' }}">{{ 'Aktif' if p.is_active else 'Tidak aktif' }}</span></td>
-<td><a class="lk" href="{{ url_for('edit_period', id=p.id) }}">Edit</a> {{ hapus(url_for('delete_period', id=p.id), 'Hapus periode ini?') }}</td></tr>
-{% else %}<tr><td colspan="4">Belum ada periode.</td></tr>{% endfor %}</table></div></div>
-<form class="card" method="post" action="{{ url_for('create_period') }}#periode"><h2>Tambah periode</h2>
-<label>Nama periode</label><input name="nama_periode" maxlength="50" required placeholder="2026/2027">
-<label>Tahun mulai</label><input name="tahun_mulai" type="number">
-<label>Tahun selesai</label><input name="tahun_selesai" type="number">
-<label><input type="checkbox" name="is_active" style="width:auto"> Jadikan aktif</label>
-<button class="btn">Simpan periode</button></form>
-</div>
+  {% set active_p = namespace(item=none) %}
+  {% for p in periods %}
+    {% if p.is_active and active_p.item is none %}{% set active_p.item = p %}{% endif %}
+  {% endfor %}
+  {% if active_p.item is none and periods %}{% set active_p.item = periods[0] %}{% endif %}
+
+  <div class="per-head">
+    <div>
+      <h1>Periode kepengurusan</h1>
+      <p class="sub">Satu periode aktif pada satu waktu. Semua program dan evaluasi terikat ke periode.</p>
+    </div>
+    <a class="per-btn-primary" href="#form-periode" onclick="document.getElementById('namaPeriodeInput').focus()" style="text-decoration:none;display:inline-flex;align-items:center">Tambah periode</a>
+  </div>
+
+  {% if active_p.item %}
+    {% set ap = active_p.item %}
+    {% set ap_bph_ketua = namespace(nama=none) %}
+    {% for d in divisions %}
+      {% if 'bph' in (d.nama_divisi or '')|lower %}
+        {% for m in d.members|default([]) %}
+          {% if (m.period_id == ap.id or m.period_id is none) and ('ketua' in (m.jabatan or '')|lower or 'kepala' in (m.peran_akses or '')|lower) and ap_bph_ketua.nama is none %}
+            {% set ap_bph_ketua.nama = m.nama %}
+          {% endif %}
+        {% endfor %}
+      {% endif %}
+    {% endfor %}
+    {% set ap_ketua = ap.ketua.nama if ap.ketua else (ap_bph_ketua.nama or '-') %}
+
+    <div class="per-active">
+      <div class="per-active-top">
+        <div class="row" style="gap:10px">
+          <h2 style="margin:0">Periode aktif</h2>
+          <span class="bd {{ 's-aktif' if ap.is_active else 's-selesai-per' }}">{{ '✓ Aktif' if ap.is_active else '• Selesai' }}</span>
+        </div>
+        <div class="row" style="gap:10px">
+          <a class="per-btn-outline" href="{{ url_for('edit_period', id=ap.id) }}">Edit</a>
+          <form class="inline" method="post" action="{{ url_for('edit_period', id=ap.id) }}" data-confirm="Tutup periode aktif ini?">
+            <input type="hidden" name="nama_periode" value="{{ ap.nama_periode }}">
+            <input type="hidden" name="tahun_mulai" value="{{ ap.tahun_mulai or '' }}">
+            <input type="hidden" name="tahun_selesai" value="{{ ap.tahun_selesai or '' }}">
+            <button class="per-btn-outline" type="submit">Tutup periode</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="per-meta">
+        <div><small>Nama periode</small><b>{{ ap.nama_periode }}</b></div>
+        <div><small>Rentang waktu</small><b>{{ ap.tanggal_mulai_label|default((ap.tahun_mulai or '-') ~ ' – ' ~ (ap.tahun_selesai or '-')) }}</b></div>
+        <div><small>Ketua</small><b>{{ ap_ketua }}</b></div>
+        <div><small>Divisi dan program</small><b>{{ divisions|length }} divisi · {{ ap.program|length }} program</b></div>
+      </div>
+
+      <div class="per-note">
+        Menutup periode mengunci data program dan evaluasi, lalu menjalankan analisis akhir untuk menyusun rekomendasi periode berikutnya.
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="grid g21">
+    <div class="card">
+      <h2>Riwayat periode</h2>
+      <div class="tw">
+        <table class="per-table">
+          <thead>
+            <tr><th>Periode</th><th>Rentang</th><th>Ketua</th><th>Status</th><th>Aksi</th></tr>
+          </thead>
+          <tbody>
+            {% for p in periods %}
+              {% set p_bph_ketua = namespace(nama=none) %}
+              {% for d in divisions %}
+                {% if 'bph' in (d.nama_divisi or '')|lower %}
+                  {% for m in d.members|default([]) %}
+                    {% if (m.period_id == p.id or m.period_id is none) and ('ketua' in (m.jabatan or '')|lower or 'kepala' in (m.peran_akses or '')|lower) and p_bph_ketua.nama is none %}
+                      {% set p_bph_ketua.nama = m.nama %}
+                    {% endif %}
+                  {% endfor %}
+                {% endif %}
+              {% endfor %}
+              {% set p_ketua = p.ketua.nama if p.ketua else (p_bph_ketua.nama or '-') %}
+              {% set rentang_txt = p.rentang_singkat|default((p.tahun_mulai or '-') ~ ' – ' ~ (p.tahun_selesai or '-')) %}
+              <tr class="searchable-row" data-search="{{ (p.nama_periode ~ ' ' ~ p_ketua ~ ' ' ~ (p.tahun_mulai or '') ~ ' ' ~ (p.tahun_selesai or ''))|lower }}">
+                <td>{{ p.nama_periode }}</td>
+                <td>{{ rentang_txt }}</td>
+                <td>{{ p_ketua }}</td>
+                <td>
+                  <span class="bd {{ 's-aktif' if p.is_active else 's-selesai-per' }}">
+                    {{ '✓ Aktif' if p.is_active else '• Selesai' }}
+                  </span>
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    class="per-btn-sm js-detail-periode"
+                    data-nama="{{ p.nama_periode }}"
+                    data-rentang="{{ rentang_txt }}"
+                    data-ketua="{{ p_ketua }}"
+                    data-status="{{ 'Aktif' if p.is_active else 'Selesai' }}"
+                    data-jumlah-program="{{ p.program|length }}"
+                    data-edit-url="{{ url_for('edit_period', id=p.id) }}"
+                    data-delete-url="{{ url_for('delete_period', id=p.id) }}"
+                  >Detail</button>
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="5">Belum ada riwayat periode.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <form class="card per-form" id="form-periode" method="post" action="{{ url_for('create_period') }}#periode">
+      <h2>Tambah periode</h2>
+      <label for="namaPeriodeInput">Nama periode</label>
+      <input id="namaPeriodeInput" name="nama_periode" maxlength="50" required placeholder="Contoh: 2027/2028">
+
+      <label for="tanggalMulaiInput">Tanggal mulai</label>
+      <input id="tanggalMulaiInput" name="tanggal_mulai" type="date">
+
+      <label for="tanggalSelesaiInput">Tanggal selesai</label>
+      <input id="tanggalSelesaiInput" name="tanggal_selesai" type="date">
+
+      <label for="ketuaSelect">Ketua terpilih</label>
+      <select id="ketuaSelect" name="ketua_id">
+        <option value="">Pilih anggota</option>
+        {% for m in members|default([]) %}
+          <option value="{{ m.id }}">{{ m.nama }}</option>
+        {% endfor %}
+      </select>
+
+      <div class="per-actions">
+        <button class="per-btn-outline" type="reset">Batal</button>
+        <button class="per-btn-primary" type="submit">Simpan periode</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="per-modal-backdrop" id="periodeModal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="per-modal">
+      <div class="per-modal-head">
+        <div>
+          <h3 id="pmNama">Detail periode</h3>
+          <span class="bd s-aktif" id="pmStatus">Aktif</span>
+        </div>
+        <button type="button" class="per-modal-close" id="pmClose" aria-label="Tutup">&times;</button>
+      </div>
+
+      <div class="per-modal-grid">
+        <div><small>Rentang waktu</small><b id="pmRentang">-</b></div>
+        <div><small>Ketua</small><b id="pmKetua">-</b></div>
+        <div><small>Jumlah program</small><b id="pmProgram">0 program</b></div>
+        <div><small>Status data</small><b id="pmLock">-</b></div>
+      </div>
+
+      <div class="per-modal-actions">
+        <a class="per-btn-outline" id="pmEditLink" href="#">Edit</a>
+        <form class="inline" id="pmDeleteForm" method="post" action="#" data-confirm="Hapus periode ini?">
+          <button type="submit" class="per-btn-danger">Hapus</button>
+        </form>
+      </div>
+    </div>
+  </div>
 </section>
 
 <section class="page" id="divisi">
-{{ head('Divisi', 'Susunan divisi organisasi') }}
-<div class="grid g21">
-<div class="card"><div class="tw"><table><tr><th>Divisi</th><th>Deskripsi</th><th>Program</th><th>Aksi</th></tr>
-{% for d in divisions %}<tr><td><b>{{ d.nama_divisi }}</b></td><td>{{ d.deskripsi or '-' }}</td><td>{{ d.program|length }}</td>
-<td><a class="lk" href="{{ url_for('edit_division', id=d.id) }}">Edit</a> {{ hapus(url_for('delete_division', id=d.id), 'Hapus divisi ini?') }}</td></tr>
-{% else %}<tr><td colspan="4">Belum ada divisi.</td></tr>{% endfor %}</table></div></div>
-<form class="card" method="post" action="{{ url_for('create_division') }}#divisi"><h2>Tambah divisi</h2>
-<label>Nama divisi</label><input name="nama_divisi" maxlength="100" required>
-<label>Deskripsi</label><textarea name="deskripsi" rows="3"></textarea>
-<p><button class="btn">Simpan divisi</button></p></form>
-</div>
+  <div class="div-head">
+    <div>
+      <h1>Divisi dan anggota</h1>
+      <p class="sub">Susunan divisi dan anggota untuk periode terpilih</p>
+    </div>
+    <div class="row" style="gap:10px">
+      <form method="get" action="{{ url_for('dashboard') }}#divisi">
+        <select class="div-select" name="period_id" onchange="this.form.submit()" aria-label="Pilih periode divisi">
+          {% for p in periods %}
+            <option value="{{ p.id }}" {{ 'selected' if ns.selected_period_id == p.id }}>
+              Periode {{ p.nama_periode }}{{ ' (aktif)' if p.is_active else '' }}
+            </option>
+          {% endfor %}
+        </select>
+      </form>
+      <button type="button" class="div-btn-primary" id="openTambahDivisi">+ Tambah divisi</button>
+    </div>
+  </div>
+
+  {% if ns.div_stats %}
+    {% set first_item = ns.div_stats[0] %}
+    {% set div_members_map = {} %}
+    {% for item in ns.div_stats %}
+      {% set d = item.div %}
+      {% set filtered_m = namespace(members=[]) %}
+      {% for m in d.members|default([]) %}
+        {% if ns.selected_period_id is none or m.period_id == ns.selected_period_id or m.period_id is none %}
+          {% set filtered_m.members = filtered_m.members + [{
+            'id': m.id,
+            'nama': m.nama or '-',
+            'jabatan': m.jabatan or 'Anggota',
+            'peran': m.peran_akses or 'Anggota',
+            'edit_url': url_for('edit_division_member', id=m.id),
+            'delete_url': url_for('delete_division_member', id=m.id)
+          }] %}
+        {% endif %}
+      {% endfor %}
+      {% set _ = div_members_map.update({(d.id|string): filtered_m.members}) %}
+    {% endfor %}
+
+    <div class="div-layout">
+      <div class="div-list" role="tablist" aria-label="Daftar divisi">
+        {% for item in ns.div_stats %}
+          {% set d = item.div %}
+          {% set cnt = (div_members_map.get(d.id|string, []))|length %}
+          <button
+            type="button"
+            class="div-item js-div-tab {{ 'is-active' if loop.first }}"
+            data-div-id="{{ d.id }}"
+            data-nama="{{ d.nama_divisi }}"
+            data-deskripsi="{{ d.deskripsi or '' }}"
+            data-jumlah-anggota="{{ cnt }}"
+            data-jumlah-program="{{ item.prog_cnt }}"
+            data-edit-url="{{ url_for('edit_division', id=d.id) }}"
+            data-delete-url="{{ url_for('delete_division', id=d.id) }}"
+          >
+            <b>{{ d.nama_divisi }}</b>
+            <span class="js-div-count">{{ cnt }} anggota</span>
+          </button>
+        {% endfor %}
+      </div>
+
+      <div class="div-detail" id="divDetailPanel">
+        <div class="div-detail-top">
+          <h2 id="divDetailTitle">Divisi {{ first_item.div.nama_divisi }}</h2>
+          <div class="row" style="gap:10px">
+            <a class="div-btn-outline" id="divEditBtn" href="{{ url_for('edit_division', id=first_item.div.id) }}">Edit divisi</a>
+            <button type="button" class="div-btn-primary" id="openTambahAnggota">+ Tambah anggota</button>
+          </div>
+        </div>
+
+        <div class="div-stats">
+          <div><small>Kepala divisi</small><b id="divKepala">-</b></div>
+          <div><small>Jumlah anggota</small><b id="divJumlahAnggota">0</b></div>
+          <div><small>Program periode ini</small><b id="divJumlahProgram">{{ first_item.prog_cnt }}</b></div>
+        </div>
+
+        <div class="tw">
+          <table class="div-table">
+            <thead>
+              <tr><th>Anggota</th><th>Jabatan</th><th>Peran akses</th><th>Aksi</th></tr>
+            </thead>
+            <tbody id="divMemberBody"></tbody>
+          </table>
+        </div>
+
+        <div class="div-foot-note">
+          Anggota dipilih dari data anggota organisasi. Satu anggota bisa berpindah divisi antar periode.
+        </div>
+      </div>
+    </div>
+
+    <script type="application/json" id="divMembersJson">{{ div_members_map|tojson }}</script>
+  {% else %}
+    <div class="div-detail">
+      <p class="sub">Belum ada divisi. Klik <b>+ Tambah divisi</b> untuk memulai.</p>
+    </div>
+  {% endif %}
+
+  <div class="per-modal-backdrop" id="tambahDivisiModal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="per-modal">
+      <div class="per-modal-head">
+        <h3>Tambah divisi</h3>
+        <button type="button" class="per-modal-close" data-close-modal="tambahDivisiModal" aria-label="Tutup">&times;</button>
+      </div>
+      <form method="post" action="{{ url_for('create_division') }}#divisi">
+        <label for="namaDivisiInput">Nama divisi</label>
+        <input id="namaDivisiInput" name="nama_divisi" maxlength="100" required placeholder="Contoh: Humas">
+        <label for="deskripsiDivisiInput">Deskripsi</label>
+        <textarea id="deskripsiDivisiInput" name="deskripsi" rows="3"></textarea>
+        <div class="per-modal-actions" style="margin-top:16px">
+          <button type="button" class="per-btn-outline" data-close-modal="tambahDivisiModal">Batal</button>
+          <button type="submit" class="per-btn-primary">Simpan divisi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="per-modal-backdrop" id="anggotaModal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="per-modal">
+      <div class="per-modal-head">
+        <h3 id="anggotaModalTitle">Tambah anggota</h3>
+        <button type="button" class="per-modal-close" data-close-modal="anggotaModal" aria-label="Tutup">&times;</button>
+      </div>
+      <form
+        id="anggotaForm"
+        method="post"
+        action="{{ url_for('create_division_member') }}"
+        data-create-url="{{ url_for('create_division_member') }}"
+      >
+        <input type="hidden" name="division_id" id="anggotaDivisionId">
+        <input type="hidden" name="period_id" id="anggotaPeriodId" value="{{ ns.selected_period_id or (ns.active_period.id if ns.active_period else '') }}">
+        <label for="anggotaNamaInput">Nama anggota</label>
+        <input id="anggotaNamaInput" name="nama" required placeholder="Contoh: Sinta Dewi">
+        <label for="anggotaJabatanInput">Jabatan</label>
+        <input id="anggotaJabatanInput" name="jabatan" placeholder="Contoh: Kepala Divisi / Staf publikasi">
+        <label for="anggotaPeranSelect">Peran akses</label>
+        <select id="anggotaPeranSelect" name="peran_akses">
+          <option value="Anggota">Anggota</option>
+          <option value="Kepala">Kepala</option>
+        </select>
+        <div class="per-modal-actions" style="margin-top:16px">
+          <button type="button" class="per-btn-outline" data-close-modal="anggotaModal">Batal</button>
+          <button type="submit" class="per-btn-primary">Simpan</button>
+        </div>
+      </form>
+      <form id="anggotaDeleteForm" method="post" action="#" style="margin-top:10px;display:none;text-align:right">
+        <button type="submit" class="per-btn-danger">Hapus anggota</button>
+      </form>
+    </div>
+  </div>
 </section>
 
-<section class="page" id="program">
-{{ head('Program kerja', 'Tambah dan kelola program kerja') }}
-<div class="grid g21">
-<div class="card"><div class="tw"><table><tr><th>Program</th><th>Divisi</th><th>Anggaran</th><th>Status</th><th>Hasil</th><th>Aksi</th></tr>
-{% for r in ringkasan %}<tr><td><a class="lk" href="{{ url_for('detail_program', id=r.prog.id) }}">{{ r.prog.nama_program }}</a></td><td>{{ r.prog.division.nama_divisi }}</td><td>{{ rp(r.prog.anggaran_rencana) }}</td><td>{{ r.prog.status }}</td><td>{{ r.status_intel }}</td>
-<td><a class="lk" href="{{ url_for('edit_program', id=r.prog.id) }}">Edit</a> {{ hapus(url_for('delete_program', id=r.prog.id), 'Hapus program ini?') }}</td></tr>
-{% else %}<tr><td colspan="6">Belum ada program.</td></tr>{% endfor %}</table></div></div>
-<form class="card" method="post" action="{{ url_for('create_program') }}#program"><h2>Tambah program</h2>
-{% if not periods or not divisions %}<div class="note">Buat periode dan divisi terlebih dahulu.</div>{% endif %}
-<label>Nama program</label><input name="nama_program" maxlength="150" required>
-<label>Periode</label><select name="period_id" required>{% for p in periods %}<option value="{{ p.id }}" {{ 'selected' if p.is_active }}>{{ p.nama_periode }}</option>{% endfor %}</select>
-<label>Divisi</label><select name="division_id" required>{% for d in divisions %}<option value="{{ d.id }}">{{ d.nama_divisi }}</option>{% endfor %}</select>
-<label>Deskripsi</label><textarea name="deskripsi" rows="2"></textarea>
-<label>Target peserta</label><input name="target_peserta" type="number" min="0">
-<label>Anggaran rencana (Rp)</label><input name="anggaran_rencana" type="number" min="0">
-<label>Tanggal mulai</label><input name="tanggal_mulai" type="date">
-<label>Tanggal selesai</label><input name="tanggal_selesai" type="date">
-<label>Status</label><select name="status"><option value="planned">planned</option><option value="ongoing">ongoing</option><option value="completed">completed</option></select>
-<p><button class="btn">Simpan program</button></p></form>
-</div>
+<section class="page prog-mock-page" id="program">
+  <div class="prog-mock-head">
+    <div>
+      <h1>Program kerja</h1>
+      <p class="sub">Susun program, lalu ajukan untuk disetujui</p>
+    </div>
+    <button type="button" class="prog-btn-primary" id="focusTambahProgram">Tambah program</button>
+  </div>
+
+  <div class="prog-filter-bar">
+    <form method="get" action="{{ url_for('dashboard') }}#program">
+      <select class="prog-period-select" name="period_id" onchange="this.form.submit()" aria-label="Pilih periode program">
+        <option value="">Semua periode</option>
+        {% for p in periods %}
+          <option value="{{ p.id }}" {{ 'selected' if ns.selected_period_id == p.id }}>
+            Periode {{ p.nama_periode }}{{ ' (aktif)' if p.is_active else '' }}
+          </option>
+        {% endfor %}
+      </select>
+    </form>
+
+    <div class="prog-chips" role="group" aria-label="Filter status program">
+      <button type="button" class="prog-chip is-on" data-status-filter="all">Semua</button>
+      <button type="button" class="prog-chip" data-status-filter="planned">Planned</button>
+      <button type="button" class="prog-chip" data-status-filter="ongoing">On going</button>
+      <button type="button" class="prog-chip" data-status-filter="completed">Complete</button>
+    </div>
+  </div>
+
+  <div class="prog-mock-layout">
+    <div class="prog-table-card">
+      <div class="tw">
+        <table class="prog-mock-table">
+          <thead>
+            <tr>
+              <th>Program</th>
+              <th>Divisi</th>
+              <th>Jadwal</th>
+              <th>Anggaran</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in ns.filtered_programs %}
+              {% set raw_st = (p.status or 'planned')|lower %}
+              {% set st = 'completed' if raw_st in ['completed', 'complete'] else ('ongoing' if raw_st in ['ongoing', 'on going'] else 'planned') %}
+              {% set jadwal_txt = p.tanggal_mulai.strftime('%d %b %Y') if p.tanggal_mulai else 'Sepanjang periode' %}
+              {% if st == 'completed' %}
+                {% set badge_cls, badge_txt = 'is-done', '✓ Selesai' %}
+              {% elif st == 'ongoing' %}
+                {% set badge_cls, badge_txt = 'is-ok', '✓ Disetujui' %}
+              {% elif st == 'draft' %}
+                {% set badge_cls, badge_txt = 'is-draft', '• Draf' %}
+              {% elif st == 'rejected' %}
+                {% set badge_cls, badge_txt = 'is-bad', '✕ Ditolak' %}
+              {% else %}
+                {% set badge_cls, badge_txt = 'is-wait', '◔ Diajukan' %}
+              {% endif %}
+              <tr
+                class="searchable-row prog-row"
+                data-status="{{ st }}"
+                data-search="{{ (p.nama_program ~ ' ' ~ p.division.nama_divisi ~ ' ' ~ st)|lower }}"
+              >
+                <td><a class="prog-title-link" href="{{ url_for('detail_program', id=p.id) }}">{{ p.nama_program }}</a></td>
+                <td>{{ p.division.nama_divisi }}</td>
+                <td>{{ jadwal_txt }}</td>
+                <td class="prog-num">{{ rp(p.anggaran_rencana) }}</td>
+                <td>
+                  <span class="prog-badge {{ badge_cls }}">{{ badge_txt }}</span>
+                  <a class="prog-mini-edit" href="{{ url_for('edit_program', id=p.id) }}">Edit</a>
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="5">Belum ada program.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <form class="prog-form-card" id="formProgramKerja" method="post" action="{{ url_for('create_program') }}#program">
+      <h2>Form program kerja</h2>
+      {% if not periods or not divisions %}<div class="note">Buat periode dan divisi terlebih dahulu.</div>{% endif %}
+
+      <label for="progNamaInput">Nama program</label>
+      <input id="progNamaInput" name="nama_program" maxlength="150" required placeholder="Nama program">
+
+      <label for="progDivSelect">Divisi penanggung jawab</label>
+      <select id="progDivSelect" name="division_id" required>
+        {% for d in divisions %}
+          <option value="{{ d.id }}">{{ d.nama_divisi }}</option>
+        {% endfor %}
+      </select>
+
+      <label for="progPeriodeSelect">Periode</label>
+      <select id="progPeriodeSelect" name="period_id" required>
+        {% for p in periods %}
+          <option value="{{ p.id }}" {{ 'selected' if p.is_active }}>{{ p.nama_periode }}</option>
+        {% endfor %}
+      </select>
+
+      <label for="progDescInput">Tujuan program</label>
+      <textarea id="progDescInput" name="deskripsi" rows="3" placeholder="Apa yang ingin dicapai"></textarea>
+
+      <label for="progTargetInput">Indikator keberhasilan dan target</label>
+      <input id="progTargetInput" name="target_peserta" type="number" min="0" placeholder="Contoh: jumlah peserta, target angka">
+      <button type="button" class="prog-btn-add-ind" id="btnTambahIndikator">+ Tambah indikator</button>
+
+      <div class="prog-form-2col">
+        <div>
+          <label for="progTglInput">Tanggal</label>
+          <input id="progTglInput" name="tanggal_mulai" type="date">
+        </div>
+        <div>
+          <label for="progAnggaranInput">Anggaran</label>
+          <input id="progAnggaranInput" name="anggaran_rencana" type="number" min="0" placeholder="Rp">
+        </div>
+      </div>
+
+      <input type="hidden" name="status" id="progStatusInput" value="planned">
+
+      <div class="prog-form-actions">
+        <button type="submit" class="prog-btn-draft" id="btnSimpanDraf">Simpan draf</button>
+        <button type="submit" class="prog-btn-submit" id="btnAjukanPersetujuan">Ajukan persetujuan</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<!-- ANALISIS PER PROKER COMPLETE (TERPISAH DARI REKOMENDASI) -->
+<section class="page" id="analisis">
+  {% call head('Analisis evaluasi per proker', 'Grafik capaian seluruh program yang sudah selesai dan pop up hasil analisa tiap proker') %}
+    <div class="row" style="gap:10px">
+      <form method="get" action="{{ url_for('dashboard') }}#analisis">
+        <select name="period_id" onchange="this.form.submit()" aria-label="Pilih periode analisis">
+          <option value="">Semua periode</option>
+          {% for p in periods %}
+            <option value="{{ p.id }}" {{ 'selected' if ns.selected_period_id == p.id }}>
+              {{ p.nama_periode }}{{ ' (aktif)' if p.is_active else '' }}
+            </option>
+          {% endfor %}
+        </select>
+      </form>
+      <a class="recommendation-cta" href="#rekomendasi">
+        <span>Ke rekomendasi</span>
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+          <path d="M4 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </a>
+    </div>
+  {% endcall %}
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0">Grafik capaian program selesai</h2>
+      <span class="bd s-info">{{ ns.proker_analyses|length }} proker selesai</span>
+    </div>
+    {% for item in ns.proker_analyses %}
+      <div class="searchable-row" data-search="{{ (item.nama ~ ' ' ~ item.divisi)|lower }}">
+        {{ bar(item.nama ~ ' (' ~ item.divisi ~ ')', item.capaian_pct if item.sudah_eval else none) }}
+      </div>
+    {% else %}
+      <p class="sub">Belum ada program berstatus selesai untuk ditampilkan grafiknya.</p>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <h2>Daftar program selesai</h2>
+    <div class="tw">
+      <table class="prog-mock-table">
+        <thead>
+          <tr>
+            <th>Program</th>
+            <th>Divisi</th>
+            <th>Jadwal</th>
+            <th>Capaian</th>
+            <th>Status</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in ns.proker_analyses %}
+            <tr>
+              <td><b>{{ item.nama }}</b></td>
+              <td>{{ item.divisi }}</td>
+              <td>{{ item.jadwal }}</td>
+              <td>{{ (item.capaian_pct ~ '%') if item.sudah_eval else '-' }}</td>
+              <td><span class="bd {{ item.badge_analisa }}">{{ item.status_analisa }}</span></td>
+              <td>
+                <button
+                  type="button"
+                  class="per-btn-sm js-open-analisis"
+                  data-nama="{{ item.nama }}"
+                  data-divisi="{{ item.divisi }}"
+                  data-periode="{{ item.periode }}"
+                  data-jadwal="{{ item.jadwal }}"
+                  data-status="{{ item.status_analisa }}"
+                  data-capaian="{{ (item.realisasi ~ '/' ~ item.target ~ ' (' ~ item.capaian_pct ~ '%)') if item.sudah_eval else 'Belum dievaluasi' }}"
+                  data-anggaran="{{ rp(item.anggaran_realisasi) ~ ' / ' ~ rp(item.anggaran_rencana) ~ (' (' ~ item.serapan_pct ~ '%)') }}"
+                  data-kendala="{{ item.kendala }}"
+                  data-hasil="{{ item.hasil }}"
+                  data-ringkasan="{{ item.ringkasan }}"
+                  data-saran="{{ item.saran }}"
+                >Detail</button>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="6">Belum ada program selesai.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- POP UP HASIL ANALISA PROKER -->
+  <div class="per-modal-backdrop" id="analisisModal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="per-modal" style="max-width:680px">
+      <div class="per-modal-head">
+        <div>
+          <h3 id="amNama">Hasil analisa proker</h3>
+          <span class="bd s-info" id="amStatus">Analisa</span>
+        </div>
+        <button type="button" class="per-modal-close" id="amClose" aria-label="Tutup">&times;</button>
+      </div>
+
+      <div class="per-modal-grid">
+        <div><small>Divisi</small><b id="amDivisi">-</b></div>
+        <div><small>Periode &amp; jadwal</small><b id="amJadwal">-</b></div>
+        <div><small>Capaian target</small><b id="amCapaian">-</b></div>
+        <div><small>Anggaran (real/rencana)</small><b id="amAnggaran">-</b></div>
+      </div>
+
+      <div style="margin-top:14px">
+        <small style="display:block;color:var(--ink2,#5b6672)">Hasil analisa yang dijalankan</small>
+        <p id="amRingkasan" style="margin:4px 0 10px;font-weight:600"></p>
+
+        <small style="display:block;color:var(--ink2,#5b6672)">Hasil / kendala tercatat</small>
+        <p id="amKendala" style="margin:4px 0 10px"></p>
+
+        <small style="display:block;color:var(--ink2,#5b6672)">Penerapan untuk angkatan berikutnya</small>
+        <p id="amSaran" style="margin:4px 0 0"></p>
+      </div>
+
+      <div class="per-modal-actions" style="margin-top:18px">
+        <button type="button" class="per-btn-outline" id="amTutupBtn">Tutup</button>
+        <a class="recommendation-cta" href="#rekomendasi" id="amKeRekomendasi">
+          <span>Lihat rekomendasi</span>
+          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+            <path d="M4 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- REKOMENDASI PERIODE BERIKUTNYA (TERPISAH DARI ANALISIS) -->
+<section class="page" id="rekomendasi">
+  {% call head('Rekomendasi periode berikutnya', 'Saran tindak lanjut berdasarkan evaluasi program kerja untuk pengurus periode berikutnya.') %}
+    <div class="row" style="gap:10px">
+      <a class="rec-nav-btn" href="#analisis">Kembali ke analisis</a>
+      <a class="rec-nav-btn rec-nav-primary" href="#program">Buat program kerja</a>
+    </div>
+  {% endcall %}
+
+  <div class="rec-intro">
+    <div class="rec-intro-icon" aria-hidden="true">i</div>
+    <div>
+      <h2>Panduan rekomendasi</h2>
+      <p>Tinjau saran untuk setiap program kerja. Terima atau tolak rekomendasi, atau gunakan saran tersebut sebagai draf program periode berikutnya.</p>
+    </div>
+    <span class="rec-total">{{ ns.recommendations|length }} rekomendasi</span>
+  </div>
+
+  <div class="rec-layout">
+    <div class="rec-list">
+      {% for rec in ns.recommendations %}
+        <article class="rec-card js-rec-card" data-rec-id="{{ rec.id }}">
+          <div class="rec-card-head">
+            <div class="rec-meta">
+              <span class="bd {{ rec.cls }}">{{ rec.prio }}</span>
+              <span class="rec-division">Divisi: <b>{{ rec.divisi }}</b></span>
+            </div>
+            <span class="bd s-menunggu js-rec-state" aria-live="polite">Menunggu keputusan</span>
+          </div>
+
+          <div class="rec-card-body">
+            <h2>{{ rec.judul }}</h2>
+            <div class="rec-suggestion">
+              <h3>Saran tindak lanjut</h3>
+              <p>{{ rec.saran }}</p>
+            </div>
+            <div class="rec-source">
+              <span>Program kerja acuan</span>
+              <a href="#analisis">{{ rec.proker_nama }}</a>
+            </div>
+          </div>
+
+          <div class="rec-actions" aria-label="Tindakan rekomendasi">
+            <button type="button" class="rec-action rec-action-accept js-rec-act" data-action="terima">Terima rekomendasi</button>
+            <a class="rec-action rec-action-draft" href="#program" onclick="document.getElementById('progNamaInput').value = {{ (rec.proker_nama ~ ' (Lanjutan)')|tojson }}; document.getElementById('progNamaInput').focus();">Buat draf program</a>
+            <button type="button" class="rec-action rec-action-reject js-rec-act" data-action="tolak">Tolak rekomendasi</button>
+          </div>
+        </article>
+      {% else %}
+        <div class="rec-empty">
+          <h2>Belum ada rekomendasi</h2>
+          <p>Rekomendasi akan muncul setelah tersedia program kerja yang telah selesai dan dievaluasi.</p>
+          <a class="rec-nav-btn" href="{{ url_for('evaluasi') }}">Buka evaluasi</a>
+        </div>
+      {% endfor %}
+    </div>
+
+    <aside class="rec-summary">
+      <h2>Ringkasan keputusan</h2>
+      <p class="rec-summary-sub">Jumlah rekomendasi berdasarkan tindakan yang dipilih.</p>
+      <div class="rec-summary-list">
+        <div class="rec-summary-item">
+          <span><i class="rec-dot rec-dot-accepted"></i>Diterima</span>
+          <b id="recCountTerima">0</b>
+        </div>
+        <div class="rec-summary-item">
+          <span><i class="rec-dot rec-dot-waiting"></i>Menunggu keputusan</span>
+          <b id="recCountWait">{{ ns.recommendations|length }}</b>
+        </div>
+        <div class="rec-summary-item">
+          <span><i class="rec-dot rec-dot-rejected"></i>Ditolak</span>
+          <b id="recCountTolak">0</b>
+        </div>
+      </div>
+      <p class="rec-summary-note">Rekomendasi yang diterima dapat menjadi acuan penyusunan program kerja pada periode baru.</p>
+    </aside>
+  </div>
 </section>
 {% endblock %}
+
 {% block js %}
+<style>
+  .prog-mock-page { color: var(--ink, #16202a); }
+  .prog-mock-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 14px;
+  }
+  .prog-mock-head h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
+  .prog-mock-head .sub { margin: 4px 0 0; color: var(--ink2, #5b6672); font-size: 14px; }
+  .prog-btn-primary {
+    background: var(--pri, #3d5266);
+    color: var(--on-pri, #f6f4ec);
+    border: 1px solid var(--pri, #3d5266);
+    border-radius: 10px;
+    padding: 10px 18px;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .prog-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+  .prog-period-select {
+    background: var(--surf, #fbf9f2);
+    border: 1px solid var(--line, #d9d2c3);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 13.5px;
+    color: var(--ink, #16202a);
+    width: auto;
+  }
+  .prog-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .prog-chip {
+    background: var(--surf, #fbf9f2);
+    border: 1px solid var(--line, #dfd8c8);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink, #24303c);
+    cursor: pointer;
+  }
+  .prog-chip.is-on {
+    background: var(--pri, #3d5266);
+    color: var(--on-pri, #f6f4ec);
+    border-color: var(--pri, #3d5266);
+  }
+  .prog-mock-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  .prog-table-card, .prog-form-card {
+    background: var(--surf, #fbf9f2);
+    border: 1px solid var(--line, #e2dac9);
+    border-radius: 16px;
+    padding: 20px 22px;
+  }
+  .prog-mock-table { width: 100%; border-collapse: collapse; }
+  .prog-mock-table th {
+    background: var(--bg, #f2ede0);
+    color: var(--ink2, #5b6672);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 11px 14px;
+    text-align: left;
+  }
+  .prog-mock-table th:first-child { border-radius: 8px 0 0 8px; }
+  .prog-mock-table th:last-child { border-radius: 0 8px 8px 0; }
+  .prog-mock-table td {
+    padding: 15px 14px;
+    border-bottom: 1px solid var(--line, #ebe4d5);
+    font-size: 14px;
+    vertical-align: middle;
+  }
+  .prog-mock-table tr:last-child td { border-bottom: 0; }
+  .prog-title-link { color: var(--ink, #16202a); font-weight: 700; text-decoration: none; }
+  .prog-title-link:hover { text-decoration: underline; }
+  .prog-num { white-space: nowrap; }
+  .prog-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .prog-badge.is-wait { background: var(--wait-b, #f8e8bc); color: var(--wait, #8c5c00); }
+  .prog-badge.is-ok { background: var(--ok-b, #d9efe3); color: var(--ok, #1b6b43); }
+  .prog-badge.is-done { background: var(--ok-b, #dcece3); color: var(--ok, #246347); }
+  .prog-badge.is-draft { background: var(--mute-b, #e8e5dd); color: var(--mute, #5b6269); }
+  .prog-badge.is-bad { background: var(--bad-b, #f8dddd); color: var(--bad, #b23838); }
+  .prog-mini-edit {
+    margin-left: 8px;
+    font-size: 12px;
+    color: var(--ink2, #5b6672);
+    text-decoration: underline;
+  }
+  .prog-form-card h2 { margin: 0 0 14px; font-size: 18px; }
+  .prog-form-card label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    margin: 12px 0 5px;
+    color: var(--ink, #16202a);
+  }
+  .prog-form-card input,
+  .prog-form-card select,
+  .prog-form-card textarea {
+    background: var(--bg, #ffffff);
+    border: 1px solid var(--line, #ddd5c5);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 13.5px;
+    color: var(--ink, #16202a);
+    width: 100%;
+  }
+  .prog-btn-add-ind {
+    margin-top: 8px;
+    background: var(--bg, #ffffff);
+    border: 1px solid var(--line, #d6cfc0);
+    border-radius: 9px;
+    padding: 7px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink, #16202a);
+    cursor: pointer;
+  }
+  .prog-form-2col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .prog-form-actions {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 10px;
+    margin-top: 18px;
+  }
+  .prog-btn-draft {
+    background: var(--bg, #ffffff);
+    color: var(--ink, #16202a);
+    border: 1px solid var(--line, #d6cfc0);
+    border-radius: 10px;
+    padding: 11px 16px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .prog-btn-submit {
+    background: var(--pri, #3d5266);
+    color: var(--on-pri, #f6f4ec);
+    border: 1px solid var(--pri, #3d5266);
+    border-radius: 10px;
+    padding: 11px 16px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  @media (max-width: 900px) {
+    .prog-mock-layout { grid-template-columns: 1fr; }
+    .prog-form-2col { grid-template-columns: 1fr; }
+  }
+</style>
 <script>
-function tampil(){const s=[...document.querySelectorAll('section.page')];const k=s.some(x=>x.id==location.hash.slice(1))?location.hash.slice(1):'dashboard';
-s.forEach(x=>x.hidden=x.id!=k);document.querySelectorAll('nav a[data-k]').forEach(a=>a.classList.toggle('on',a.dataset.k==k));scrollTo(0,0)}
+document.querySelectorAll('.tr i[data-pct]').forEach(el => {
+  el.style.width = (el.dataset.pct || 0) + '%';
+});
+document.querySelectorAll('.donut[data-donut]').forEach(el => {
+  if (el.dataset.donut) el.style.background = el.dataset.donut;
+});
+
+function tampil(){
+  const s=[...document.querySelectorAll('section.page')];
+  const k=s.some(x=>x.id==location.hash.slice(1))?location.hash.slice(1):'dashboard';
+  s.forEach(x=>x.hidden=x.id!=k);
+  document.querySelectorAll('nav a[data-k]').forEach(a=>a.classList.toggle('on',a.dataset.k==k));
+  scrollTo(0,0);
+}
 addEventListener('hashchange',tampil);tampil();
+
+(function initProgramMock(){
+  const chips = [...document.querySelectorAll('.prog-chip')];
+  const rows = [...document.querySelectorAll('.prog-row')];
+  chips.forEach(chip => {
+    chip.addEventListener('click', () => {
+      chips.forEach(c => c.classList.toggle('is-on', c === chip));
+      const filter = chip.dataset.statusFilter;
+      rows.forEach(r => {
+        const st = r.dataset.status || '';
+        const match = filter === 'all' || st === filter;
+        r.hidden = !match;
+      });
+    });
+  });
+
+  document.getElementById('focusTambahProgram')?.addEventListener('click', () => {
+    document.getElementById('progNamaInput')?.focus();
+  });
+
+  const statusInput = document.getElementById('progStatusInput');
+  document.getElementById('btnSimpanDraf')?.addEventListener('click', () => {
+    if (statusInput) statusInput.value = 'planned';
+  });
+  document.getElementById('btnAjukanPersetujuan')?.addEventListener('click', () => {
+    if (statusInput) statusInput.value = 'ongoing';
+  });
+
+  const targetInput = document.getElementById('progTargetInput');
+  document.getElementById('btnTambahIndikator')?.addEventListener('click', () => {
+    if (!targetInput) return;
+    targetInput.focus();
+    const cur = Number(targetInput.value || 0);
+    targetInput.value = String(cur + 10);
+  });
+})();
+
+const periodeModal = document.getElementById('periodeModal');
+if (periodeModal) {
+  const pmNama = document.getElementById('pmNama');
+  const pmStatus = document.getElementById('pmStatus');
+  const pmRentang = document.getElementById('pmRentang');
+  const pmKetua = document.getElementById('pmKetua');
+  const pmProgram = document.getElementById('pmProgram');
+  const pmLock = document.getElementById('pmLock');
+  const pmEditLink = document.getElementById('pmEditLink');
+  const pmDeleteForm = document.getElementById('pmDeleteForm');
+  const pmClose = document.getElementById('pmClose');
+
+  function openPeriodeModal(btn) {
+    const isAktif = btn.dataset.status === 'Aktif';
+    pmNama.textContent = btn.dataset.nama || 'Detail periode';
+    pmStatus.textContent = isAktif ? '✓ Aktif' : '• Selesai';
+    pmStatus.className = 'bd ' + (isAktif ? 's-aktif' : 's-selesai-per');
+    pmRentang.textContent = btn.dataset.rentang || '-';
+    pmKetua.textContent = btn.dataset.ketua || '-';
+    pmProgram.textContent = (btn.dataset.jumlahProgram || 0) + ' program';
+    pmLock.textContent = isAktif ? 'Terbuka' : 'Terkunci';
+    pmEditLink.href = btn.dataset.editUrl || '#';
+    pmDeleteForm.action = btn.dataset.deleteUrl || '#';
+
+    periodeModal.classList.add('is-open');
+    periodeModal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closePeriodeModal() {
+    periodeModal.classList.remove('is-open');
+    periodeModal.setAttribute('aria-hidden', 'true');
+  }
+
+  document.querySelectorAll('.js-detail-periode').forEach(btn => {
+    btn.addEventListener('click', () => openPeriodeModal(btn));
+  });
+
+  pmClose.addEventListener('click', closePeriodeModal);
+  periodeModal.addEventListener('click', e => {
+    if (e.target === periodeModal) closePeriodeModal();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && periodeModal.classList.contains('is-open')) {
+      closePeriodeModal();
+    }
+  });
+
+  pmDeleteForm.addEventListener('submit', e => {
+    if (!window.confirm(pmDeleteForm.dataset.confirm || 'Hapus periode ini?')) {
+      e.preventDefault();
+    }
+  });
+}
+
+(function initDivisiAnggota() {
+  const tabs = [...document.querySelectorAll('.js-div-tab')];
+  if (!tabs.length) return;
+
+  const DIV_KEY = 'prisma_selected_div_id';
+  const jsonEl = document.getElementById('divMembersJson');
+  let membersMap = {};
+  if (jsonEl) {
+    try { membersMap = JSON.parse(jsonEl.textContent || '{}'); } catch (err) { console.error(err); }
+  }
+
+  const titleEl = document.getElementById('divDetailTitle');
+  const kepalaEl = document.getElementById('divKepala');
+  const jmlAnggotaEl = document.getElementById('divJumlahAnggota');
+  const jmlProgramEl = document.getElementById('divJumlahProgram');
+  const editBtn = document.getElementById('divEditBtn');
+  const bodyEl = document.getElementById('divMemberBody');
+  const divIdInput = document.getElementById('anggotaDivisionId');
+  const anggotaForm = document.getElementById('anggotaForm');
+  const anggotaDeleteForm = document.getElementById('anggotaDeleteForm');
+  const anggotaTitle = document.getElementById('anggotaModalTitle');
+  const createMemberUrl = anggotaForm?.dataset.createUrl || "{{ url_for('create_division_member') }}";
+
+  tabs.forEach(tab => {
+    const list = membersMap[String(tab.dataset.divId)] || [];
+    const c = tab.querySelector('.js-div-count');
+    if (c) c.textContent = list.length + ' anggota';
+  });
+
+  function initials(name) {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return '?';
+    return (parts[0][0] + (parts[1]?.[0] || '')).toUpperCase();
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function openModal(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.add('is-open');
+    el.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeModal(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.remove('is-open');
+    el.setAttribute('aria-hidden', 'true');
+  }
+
+  document.querySelectorAll('[data-close-modal]').forEach(btn => {
+    btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+  });
+  document.querySelectorAll('#divisi .per-modal-backdrop').forEach(bd => {
+    bd.addEventListener('click', e => { if (e.target === bd) closeModal(bd.id); });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      closeModal('tambahDivisiModal');
+      closeModal('anggotaModal');
+    }
+  });
+
+  let currentDivId = tabs[0].dataset.divId;
+  let currentMembers = [];
+
+  function renderDivisi(tab) {
+    tabs.forEach(t => t.classList.toggle('is-active', t === tab));
+    currentDivId = tab.dataset.divId;
+    sessionStorage.setItem(DIV_KEY, String(currentDivId));
+
+    const nama = tab.dataset.nama || '-';
+    currentMembers = membersMap[String(currentDivId)] || [];
+    const kepala = currentMembers.find(m => /kepala/i.test(m.peran) || /kepala/i.test(m.jabatan));
+
+    titleEl.textContent = 'Divisi ' + nama;
+    kepalaEl.textContent = kepala ? kepala.nama : '-';
+    jmlAnggotaEl.textContent = String(currentMembers.length);
+    jmlProgramEl.textContent = tab.dataset.jumlahProgram || '0';
+    editBtn.href = tab.dataset.editUrl || '#';
+    if (divIdInput) divIdInput.value = currentDivId;
+
+    const countEl = tab.querySelector('.js-div-count');
+    if (countEl) countEl.textContent = currentMembers.length + ' anggota';
+
+    if (!currentMembers.length) {
+      bodyEl.innerHTML = '<tr><td colspan="4" style="color:var(--ink2, #5d6772)">Belum ada anggota terdaftar pada divisi ini.</td></tr>';
+      return;
+    }
+
+    bodyEl.innerHTML = currentMembers.map((m, idx) => {
+      const isKepala = /kepala/i.test(m.peran);
+      const pillCls = isKepala ? 'role-kepala' : 'role-anggota';
+      return `
+        <tr>
+          <td>
+            <div class="div-user">
+              <span class="div-avatar">${escapeHtml(initials(m.nama))}</span>
+              <span>${escapeHtml(m.nama)}</span>
+            </div>
+          </td>
+          <td>${escapeHtml(m.jabatan || 'Anggota')}</td>
+          <td><span class="role-pill ${pillCls}">${escapeHtml(m.peran || 'Anggota')}</span></td>
+          <td>
+            <button type="button" class="div-link js-ubah-anggota" data-idx="${idx}">Ubah</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  bodyEl?.addEventListener('click', e => {
+    const btn = e.target.closest('.js-ubah-anggota');
+    if (!btn) return;
+    const m = currentMembers[Number(btn.dataset.idx)];
+    if (!m) return;
+
+    anggotaTitle.textContent = 'Ubah anggota';
+    anggotaForm.action = m.edit_url || createMemberUrl;
+    if (divIdInput) divIdInput.value = currentDivId;
+    document.getElementById('anggotaNamaInput').value = m.nama || '';
+    document.getElementById('anggotaJabatanInput').value = m.jabatan || '';
+    document.getElementById('anggotaPeranSelect').value = m.peran === 'Kepala' ? 'Kepala' : 'Anggota';
+
+    if (anggotaDeleteForm && m.delete_url) {
+      anggotaDeleteForm.action = m.delete_url;
+      anggotaDeleteForm.style.display = 'block';
+    }
+    openModal('anggotaModal');
+  });
+
+  anggotaForm?.addEventListener('submit', () => {
+    if (currentDivId) sessionStorage.setItem(DIV_KEY, String(currentDivId));
+  });
+
+  anggotaDeleteForm?.addEventListener('submit', e => {
+    if (!window.confirm('Hapus anggota ini dari divisi?')) {
+      e.preventDefault();
+    }
+  });
+
+  tabs.forEach(tab => tab.addEventListener('click', () => renderDivisi(tab)));
+
+  const savedDivId = sessionStorage.getItem(DIV_KEY);
+  const initialTab = tabs.find(t => String(t.dataset.divId) === String(savedDivId)) || tabs[0];
+  renderDivisi(initialTab);
+
+  document.getElementById('openTambahDivisi')?.addEventListener('click', () => {
+    openModal('tambahDivisiModal');
+    document.getElementById('namaDivisiInput')?.focus();
+  });
+
+  document.getElementById('openTambahAnggota')?.addEventListener('click', () => {
+    anggotaTitle.textContent = 'Tambah anggota';
+    anggotaForm.action = createMemberUrl;
+    if (divIdInput) divIdInput.value = currentDivId;
+    document.getElementById('anggotaNamaInput').value = '';
+    document.getElementById('anggotaJabatanInput').value = '';
+    document.getElementById('anggotaPeranSelect').value = 'Anggota';
+    if (anggotaDeleteForm) {
+      anggotaDeleteForm.action = '#';
+      anggotaDeleteForm.style.display = 'none';
+    }
+    openModal('anggotaModal');
+  });
+})();
+
+(function initAnalisisModal(){
+  const modal = document.getElementById('analisisModal');
+  if (!modal) return;
+  const closeBtn = document.getElementById('amClose');
+  const tutupBtn = document.getElementById('amTutupBtn');
+  const keRekom = document.getElementById('amKeRekomendasi');
+
+  function closeModal() {
+    modal.classList.remove('is-open');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  document.querySelectorAll('.js-open-analisis').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.getElementById('amNama').textContent = 'Hasil analisa — ' + (btn.dataset.nama || '');
+      document.getElementById('amStatus').textContent = btn.dataset.status || 'Analisa';
+      document.getElementById('amDivisi').textContent = btn.dataset.divisi || '-';
+      document.getElementById('amJadwal').textContent = (btn.dataset.periode || '-') + ' · ' + (btn.dataset.jadwal || '-');
+      document.getElementById('amCapaian').textContent = btn.dataset.capaian || '-';
+      document.getElementById('amAnggaran').textContent = btn.dataset.anggaran || '-';
+      document.getElementById('amRingkasan').textContent = btn.dataset.ringkasan || '-';
+      document.getElementById('amKendala').textContent = 'Hasil: ' + (btn.dataset.hasil || '-') + ' | Kendala: ' + (btn.dataset.kendala || '-');
+      document.getElementById('amSaran').textContent = btn.dataset.saran || '-';
+      modal.classList.add('is-open');
+      modal.setAttribute('aria-hidden', 'false');
+    });
+  });
+
+  closeBtn?.addEventListener('click', closeModal);
+  tutupBtn?.addEventListener('click', closeModal);
+  keRekom?.addEventListener('click', closeModal);
+  modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && modal.classList.contains('is-open')) closeModal();
+  });
+})();
+
+(function initRekomendasi(){
+  const cards = [...document.querySelectorAll('.js-rec-card')];
+  if (!cards.length) return;
+  const elTerima = document.getElementById('recCountTerima');
+  const elWait = document.getElementById('recCountWait');
+  const elTolak = document.getElementById('recCountTolak');
+
+  function updateSummary() {
+    let terima = 0, tolak = 0, wait = 0;
+    cards.forEach(c => {
+      const st = c.dataset.state || 'wait';
+      if (st === 'terima') terima++;
+      else if (st === 'tolak') tolak++;
+      else wait++;
+    });
+    if (elTerima) elTerima.textContent = String(terima);
+    if (elWait) elWait.textContent = String(wait);
+    if (elTolak) elTolak.textContent = String(tolak);
+  }
+
+  cards.forEach(card => {
+    card.dataset.state = 'wait';
+    const badge = card.querySelector('.js-rec-state');
+    card.querySelectorAll('.js-rec-act').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.action;
+        card.dataset.state = act;
+        if (badge) {
+          badge.textContent = act === 'terima' ? 'Diterima' : 'Ditolak';
+          badge.className = 'bd js-rec-state ' + (act === 'terima' ? 's-kuat' : 's-risiko');
+        }
+        updateSummary();
+      });
+    });
+  });
+})();
 </script>
 {% endblock %}

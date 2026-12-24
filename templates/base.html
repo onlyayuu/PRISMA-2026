@@ -4,34 +4,60 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dashboard HIMA PRISMA</title>
-<link rel="stylesheet" href="static/style.css">
-<link rel="icon" type="image/png" href="static/img/logo-icon.png">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo-icon.png') }}">
 </head>
 <body>
 <div class="app">
 <aside>
-<div class="brand"><img class="logo" src="static/img/logo-icon.png" alt="">HIMA PRISMA</div>
+<div class="brand"><img class="logo" src="{{ url_for('static', filename='img/logo-icon.png') }}" alt="">PRISMA</div>
 <nav id="nav">
 {% for k, t in [('dashboard','Dashboard'),('periode','Periode'),('divisi','Divisi'),('program','Program kerja')] %}
 <a href="{{ url_for('dashboard') }}#{{ k }}" data-k="{{ k }}">{{ t }}</a>
 {% endfor %}
 <a href="{{ url_for('evaluasi') }}" class="{{ 'on' if request.path.startswith('/evaluasi') }}">Evaluasi</a>
-<a href="{{ url_for('halaman_analisis') }}" class="{{ 'on' if request.path == '/analisis' }}">Analisis dan rekomendasi</a>
+<a href="{{ url_for('halaman_analisis') }}" class="{{ 'on' if request.path == '/analisis' }}">Analisis</a>
+<a href="{{ url_for('halaman_rekomendasi') }}" class="{{ 'on' if request.path == '/rekomendasi' }}">Rekomendasi</a>
 <a href="{{ url_for('logout') }}">Keluar</a>
 </nav>
 <div class="user"><span class="av">{{ session.get('username','?')[:2]|upper }}</span><div>{{ session.get('username') }}<br><small>{{ session.get('role') }}</small></div></div>
 </aside>
 <main>
-<div class="top" style="justify-content:flex-end"><button type="button" id="tg">Ganti tema</button></div>
+<div class="top">
+  <input id="globalSearch" type="search" placeholder="Cari program, divisi, periode..." aria-label="Cari program, divisi, periode">
+  <button type="button" id="tg">Ganti tema</button>
+</div>
 {% for m in get_flashed_messages() %}<div class="flash" role="status">{{ m }}</div>{% endfor %}
 {% block isi %}{% endblock %}
 </main>
 </div>
 <script>
 const root=document.documentElement;
-try{root.dataset.theme=localStorage.getItem('ukm-theme')||'light'}catch(e){}
-document.getElementById('tg').onclick=()=>{root.dataset.theme=root.dataset.theme=='light'?'dark':'light';try{localStorage.setItem('ukm-theme',root.dataset.theme)}catch(e){}};
+try{root.dataset.theme=localStorage.getItem('hima-theme')||localStorage.getItem('ukm-theme')||'light'}catch(e){}
+document.getElementById('tg').onclick=()=>{
+  root.dataset.theme=root.dataset.theme=='light'?'dark':'light';
+  try{localStorage.setItem('hima-theme',root.dataset.theme);localStorage.setItem('ukm-theme',root.dataset.theme)}catch(e){}
+};
 document.addEventListener('submit',e=>{const m=e.target.dataset.confirm;if(m&&!confirm(m))e.preventDefault()});
+
+const searchEl=document.getElementById('globalSearch');
+if(searchEl){
+  const runFilter=()=>{
+    const q=searchEl.value.trim().toLowerCase();
+    document.querySelectorAll('.searchable-row').forEach(el=>{
+      const hay=(el.dataset.search||el.textContent||'').toLowerCase();
+      el.hidden=Boolean(q)&&!hay.includes(q);
+    });
+  };
+  searchEl.addEventListener('input',runFilter);
+  document.addEventListener('keydown',e=>{
+    if(e.key==='/'&&document.activeElement!==searchEl&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)){
+      e.preventDefault();searchEl.focus();
+    }else if(e.key==='Escape'&&document.activeElement===searchEl){
+      searchEl.value='';runFilter();searchEl.blur();
+    }
+  });
+}
 </script>
 {% block js %}{% endblock %}
 </body>

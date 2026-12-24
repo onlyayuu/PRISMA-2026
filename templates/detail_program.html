@@ -1,12 +1,40 @@
 {% extends 'base.html' %}
 {% block isi %}
-<div class="head"><div><h1>{{ p.nama_program }}</h1><p class="sub">{{ p.division.nama_divisi }} · {{ p.period.nama_periode }} · {{ status }}</p></div>
-<a class="lk" href="{{ url_for('evaluasi', id=p.id) }}">Tambah evaluasi</a></div>
-<div class="grid g2"><div class="card kpi"><small>Capaian</small><b>{{ capaian }} / {{ p.target_peserta or 0 }} ({{ capaian_pct }}%)</b></div>
-<div class="card kpi"><small>Serapan anggaran</small><b>{{ serapan_pct }}%</b></div></div>
-<div class="card"><div class="tw"><table><tr><th>Tanggal</th><th>Capaian</th><th>Anggaran</th><th>Hasil</th><th>Kendala</th><th>Aksi</th></tr>
-{% for e in evals %}<tr><td>{{ e.tanggal_evaluasi }}</td><td>{{ e.realisasi_capaian }}</td><td>{{ e.realisasi_anggaran }}</td><td>{{ e.hasil_kegiatan }}</td><td>{{ e.kendala }}</td>
-<td><a class="lk" href="{{ url_for('edit_evaluation', id=e.id) }}">Edit</a>
-<form class="inline" method="post" action="{{ url_for('delete_evaluation', id=e.id) }}" data-confirm="Hapus evaluasi ini?"><button>Hapus</button></form></td></tr>
-{% else %}<tr><td colspan="6">Belum ada evaluasi.</td></tr>{% endfor %}</table></div></div>
+<div class="head">
+  <div>
+    <h1>{{ p.nama_program }}</h1>
+    <p class="sub">{{ p.division.nama_divisi }} · {{ p.period.nama_periode }} · {{ status }}</p>
+  </div>
+  <a class="lk" href="{{ url_for('evaluasi', id=p.id) }}">Tambah evaluasi</a>
+</div>
+
+<div class="grid g2">
+  <div class="card kpi"><small>Capaian</small><b>{{ capaian }} / {{ p.target_peserta or 0 }} ({{ capaian_pct }}%)</b></div>
+  <div class="card kpi"><small>Serapan anggaran</small><b>{{ serapan_pct }}%</b></div>
+</div>
+
+<div class="card">
+  <div class="tw">
+    <table>
+      <tr><th>Tanggal</th><th>Capaian</th><th>Anggaran</th><th>Hasil</th><th>Kendala</th><th>Aksi</th></tr>
+      {% for e in evals %}
+        <tr>
+          <td>{{ e.tanggal_evaluasi }}</td>
+          <td>{{ e.realisasi_capaian }}</td>
+          <td>{{ e.realisasi_anggaran }}</td>
+          <td>{{ e.hasil_kegiatan }}</td>
+          <td>{{ e.kendala }}</td>
+          <td>
+            <a class="lk" href="{{ url_for('edit_evaluation', id=e.id) }}">Edit</a>
+            <form class="inline" method="post" action="{{ url_for('delete_evaluation', id=e.id) }}" data-confirm="Hapus evaluasi ini?">
+              <button type="submit">Hapus</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6">Belum ada evaluasi.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
 {% endblock %}

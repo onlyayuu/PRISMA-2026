@@ -1,16 +1,597 @@
 {% extends 'base.html' %}
 {% block isi %}
-<div class="head"><div><h1>Evaluasi program</h1><p class="sub">Catat hasil setelah program selesai</p></div>
-{% if p %}<form method="get"><select name="id" aria-label="Program" onchange="this.form.submit()">{% for d in daftar %}<option value="{{ d.id }}" {{ 'selected' if d.id == p.id }}>{{ d.nama }}</option>{% endfor %}</select></form>{% endif %}</div>
-{% if p %}
-<div class="grid g21">
-<form class="card" method="post" action="{{ url_for('kirim_evaluasi', pid=p.id) }}">
-{% for nama, target in p.indikator %}<label>{{ nama }} (target {{ target }})</label><input name="real{{ loop.index0 }}" type="number" min="0" required>{% endfor %}
-<label>Realisasi anggaran (Rp)</label><input name="real_anggaran" type="number" min="0">
-<label>Faktor pendukung / hasil kegiatan</label><textarea name="faktor" rows="3"></textarea>
-<label>Kendala yang dihadapi</label><textarea name="kendala" rows="3"></textarea>
-<p><button class="btn">Kirim evaluasi</button></p></form>
-<div class="card"><h2>{{ p.nama }}</h2><p>{{ p.divisi }}<br>{{ p.jadwal }}<br>Anggaran rencana: Rp {{ "{:,.0f}".format(p.anggaran).replace(",", ".") }}</p></div>
+<style>
+  .ev-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+  .ev-head h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
+  .ev-head .sub { margin: 4px 0 0; color: var(--ink2, #5b6672); font-size: 14px; }
+
+  .ev-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .ev-stat {
+    background: var(--surf, #fbf9f2);
+    border: 1px solid var(--line, #e2dac9);
+    border-radius: 14px;
+    padding: 14px 16px;
+  }
+  .ev-stat small { display: block; font-size: 12px; color: var(--ink2, #6b747e); }
+  .ev-stat b { font-size: 22px; color: var(--ink, #16202a); }
+
+  .ev-card {
+    background: var(--surf, #fbf9f2);
+    border: 1px solid var(--line, #e2dac9);
+    border-radius: 16px;
+    padding: 20px 22px;
+  }
+  .ev-card h2 { margin: 0 0 12px; font-size: 18px; }
+
+  .ev-table { width: 100%; border-collapse: collapse; margin: 10px 0 0; }
+  .ev-table th {
+    background: var(--bg, #f2ede0);
+    color: var(--ink2, #5b6672);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: left;
+    padding: 10px 12px;
+  }
+  .ev-table th:first-child { border-radius: 8px 0 0 8px; }
+  .ev-table th:last-child { border-radius: 0 8px 8px 0; }
+  .ev-table td {
+    padding: 13px 12px;
+    border-bottom: 1px solid var(--line, #ebe4d5);
+    font-size: 14px;
+    vertical-align: middle;
+  }
+  .ev-table tr:last-child td { border-bottom: 0; }
+
+  .ev-badge-ok {
+    background: var(--ok-b, #d9efe3);
+    color: var(--ok, #1b6b43);
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .ev-badge-wait {
+    background: var(--wait-b, #f8e8bc);
+    color: var(--wait, #8c5c00);
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .ev-action-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 7px 13px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    font-weight: 600;
+    border: 1px solid var(--pri, #3d5266);
+    background: var(--pri, #3d5266);
+    color: var(--on-pri, #f6f4ec);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .ev-action-btn.is-done {
+    background: var(--bg, #ffffff);
+    color: var(--ink, #16202a);
+    border-color: var(--line, #d6cfc0);
+  }
+
+  /* Popup / Modal */
+  .ev-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 32, 0.52);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 999;
+  }
+  .ev-modal-backdrop.is-open { display: flex; }
+  .ev-modal {
+    width: min(1020px, 100%);
+    max-height: 90vh;
+    overflow: auto;
+    background: var(--surf, #fbf9f2);
+    border: 1px solid var(--line, #e2dac9);
+    border-radius: 18px;
+    padding: 22px 24px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
+  }
+  .ev-modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line, #e2dac9);
+    margin-bottom: 18px;
+  }
+  .ev-modal-head h2 { margin: 0; font-size: 20px; }
+  .ev-modal-close {
+    background: transparent;
+    border: 1px solid var(--line, #d6cfc0);
+    border-radius: 9px;
+    width: 34px;
+    height: 34px;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    color: var(--ink, #16202a);
+  }
+
+  .ev-grid {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  .ev-side {
+    background: var(--bg, #f5f1e6);
+    border: 1px solid var(--line, #e2dac9);
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+  .ev-ringkasan-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .ev-ringkasan-top h3 { margin: 0; font-size: 16px; }
+  .ev-meta-item { margin-bottom: 13px; }
+  .ev-meta-item:last-of-type { margin-bottom: 8px; }
+  .ev-meta-item small { display: block; font-size: 12px; color: var(--ink2, #6b747e); }
+  .ev-meta-item b { font-size: 14px; font-weight: 600; color: var(--ink, #16202a); }
+  .ev-note { font-size: 12px; color: var(--ink2, #6b747e); line-height: 1.5; margin-top: 10px; }
+
+  .ev-real-input {
+    width: 96px;
+    background: var(--bg, #ffffff);
+    border: 1px solid var(--line, #d8d0c0);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 14px;
+  }
+  .ev-2col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  .ev-modal label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    margin: 14px 0 6px;
+    color: var(--ink, #16202a);
+  }
+  .ev-modal input[type="number"],
+  .ev-modal input[type="text"],
+  .ev-modal textarea {
+    width: 100%;
+    background: var(--bg, #ffffff);
+    border: 1px solid var(--line, #ddd5c5);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 13.5px;
+    color: var(--ink, #16202a);
+  }
+  .ev-scores { display: flex; gap: 8px; flex-wrap: wrap; }
+  .ev-score-btn {
+    width: 38px;
+    height: 36px;
+    border-radius: 8px;
+    border: 1px solid var(--line, #d8d0c0);
+    background: var(--bg, #ffffff);
+    font-weight: 600;
+    color: var(--ink, #16202a);
+    cursor: pointer;
+  }
+  .ev-score-btn.is-on {
+    background: var(--pri, #3d5266);
+    color: var(--on-pri, #f6f4ec);
+    border-color: var(--pri, #3d5266);
+  }
+  .ev-dropzone {
+    margin-top: 14px;
+    border: 1px dashed var(--line, #d5cbb8);
+    border-radius: 10px;
+    padding: 12px 14px;
+    background: var(--bg, #fdfcf7);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+    color: var(--ink2, #6b747e);
+  }
+  .ev-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 18px;
+  }
+  .ev-btn-draft {
+    background: var(--bg, #ffffff);
+    color: var(--ink, #16202a);
+    border: 1px solid var(--line, #d6cfc0);
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .ev-btn-submit {
+    background: var(--pri, #3d5266);
+    color: var(--on-pri, #f6f4ec);
+    border: 1px solid var(--pri, #3d5266);
+    border-radius: 10px;
+    padding: 10px 18px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  @media (max-width: 900px) {
+    .ev-stats { grid-template-columns: 1fr; }
+    .ev-grid { grid-template-columns: 1fr; }
+    .ev-2col { grid-template-columns: 1fr; }
+  }
+</style>
+
+{% set completed_list = completed_programs|default(daftar|default([])) %}
+{% set ev_ns = namespace(sudah=0, belum=0) %}
+{% for d in completed_list %}
+  {% if d.sudah_dievaluasi or (d.evaluation is defined and d.evaluation|length > 0) %}
+    {% set ev_ns.sudah = ev_ns.sudah + 1 %}
+  {% else %}
+    {% set ev_ns.belum = ev_ns.belum + 1 %}
+  {% endif %}
+{% endfor %}
+
+<div class="ev-head">
+  <div>
+    <h1>Evaluasi program</h1>
+    <p class="sub">Daftar program berstatus complete beserta status evaluasi</p>
+  </div>
 </div>
-{% else %}<p class="sub">Belum ada program. <a class="lk" href="{{ url_for('dashboard') }}#program">Tambah program</a></p>{% endif %}
+
+<div class="ev-stats">
+  <div class="ev-stat">
+    <small>Program complete</small>
+    <b>{{ completed_list|length }}</b>
+  </div>
+  <div class="ev-stat">
+    <small>Sudah dievaluasi</small>
+    <b>{{ ev_ns.sudah }}</b>
+  </div>
+  <div class="ev-stat">
+    <small>Belum dievaluasi</small>
+    <b>{{ ev_ns.belum }}</b>
+  </div>
+</div>
+
+<div class="ev-card">
+  <h2>Daftar program complete</h2>
+  <div class="tw">
+    <table class="ev-table">
+      <thead>
+        <tr>
+          <th>Program</th>
+          <th>Divisi</th>
+          <th>Jadwal pelaksanaan</th>
+          <th>Status evaluasi</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in completed_list %}
+          {% set latest_ev = (d.evaluation|sort(attribute='id'))|last if (d.evaluation is defined and d.evaluation) else none %}
+          {% set is_eval = d.sudah_dievaluasi or (latest_ev is not none) %}
+          {% set div_nama = d.divisi or (d.division.nama_divisi if d.division is defined and d.division else '-') %}
+          {% set jadwal_txt = d.jadwal or (
+            (d.tanggal_mulai.strftime('%d %b %Y') ~ (' – ' ~ d.tanggal_selesai.strftime('%d %b %Y') if d.tanggal_selesai else ''))
+            if d.tanggal_mulai is defined and d.tanggal_mulai else 'Sepanjang periode'
+          ) %}
+          {% set anggaran_val = d.anggaran if d.anggaran is defined else (d.anggaran_rencana if d.anggaran_rencana is defined else 0) %}
+          {% set target_val = d.target_peserta if d.target_peserta is defined and d.target_peserta else 0 %}
+          {% set ind_list = d.indikator if d.indikator is defined and d.indikator else [('Peserta / penerima', target_val)] %}
+          <tr>
+            <td><b>{{ d.nama or d.nama_program }}</b></td>
+            <td>{{ div_nama }}</td>
+            <td>{{ jadwal_txt }}</td>
+            <td>
+              {% if is_eval %}
+                <span class="ev-badge-ok">✓ Sudah dievaluasi</span>
+                {% if latest_ev and latest_ev.tanggal_evaluasi %}
+                  <small style="margin-left:6px;color:var(--ink2,#6b747e)">({{ latest_ev.tanggal_evaluasi }})</small>
+                {% endif %}
+              {% else %}
+                <span class="ev-badge-wait">• Belum dievaluasi</span>
+              {% endif %}
+            </td>
+            <td>
+              <button
+                type="button"
+                class="ev-action-btn js-open-eval {{ 'is-done' if is_eval }}"
+                data-action="{{ url_for('kirim_evaluasi', pid=d.id) }}"
+                data-nama="{{ d.nama or d.nama_program }}"
+                data-divisi="{{ div_nama }}"
+                data-jadwal="{{ jadwal_txt }}"
+                data-anggaran="{{ anggaran_val or 0 }}"
+                data-sudah-eval="{{ '1' if is_eval else '0' }}"
+                data-indikator='{{ ind_list|tojson }}'
+                data-real-anggaran="{{ latest_ev.realisasi_anggaran if latest_ev else '' }}"
+                data-real-capaian="{{ latest_ev.realisasi_capaian if latest_ev else '' }}"
+                data-hasil="{{ latest_ev.hasil_kegiatan if latest_ev else '' }}"
+                data-kendala="{{ latest_ev.kendala if latest_ev else '' }}"
+                data-pelajaran="{{ latest_ev.rekomendasi if (latest_ev and latest_ev.rekomendasi is defined) else '' }}"
+                data-skor="{{ latest_ev.skor if (latest_ev and latest_ev.skor is defined) else '' }}"
+              >
+                {{ 'Edit evaluasi' if is_eval else 'Beri evaluasi' }}
+              </button>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5">Belum ada program berstatus complete.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- POPUP EVALUASI -->
+<div class="ev-modal-backdrop" id="evalModal" aria-hidden="true" role="dialog" aria-modal="true">
+  <div class="ev-modal">
+    <div class="ev-modal-head">
+      <div>
+        <h2 id="evModalTitle">Evaluasi program</h2>
+        <p class="sub" style="margin:2px 0 0">Catat hasil dan evaluasi setelah program selesai</p>
+      </div>
+      <button type="button" class="ev-modal-close" id="evModalClose" aria-label="Tutup">&times;</button>
+    </div>
+
+    <div class="ev-grid">
+      <aside class="ev-side">
+        <div class="ev-ringkasan-top">
+          <h3>Ringkasan</h3>
+          <span class="ev-badge-wait" id="evBadgeStatus">• Belum eval</span>
+        </div>
+        <div class="ev-meta-item"><small>Nama program</small><b id="evNama">-</b></div>
+        <div class="ev-meta-item"><small>Divisi (otomatis)</small><b id="evDivisi">-</b></div>
+        <div class="ev-meta-item"><small>Jadwal pelaksanaan</small><b id="evJadwal">-</b></div>
+        <div class="ev-meta-item"><small>Anggaran rencana</small><b id="evAnggaran">Rp 0</b></div>
+        <p class="ev-note">Divisi, jadwal, dan target indikator diambil otomatis dari data program complete.</p>
+      </aside>
+
+      <form id="evalForm" method="post" action="#" enctype="multipart/form-data">
+        <h3 style="margin:0 0 8px;font-size:16px">Hasil per indikator</h3>
+        <div class="tw">
+          <table class="ev-table" style="margin-top:0">
+            <thead>
+              <tr>
+                <th>Indikator</th>
+                <th>Target</th>
+                <th>Realisasi</th>
+                <th>Capaian</th>
+              </tr>
+            </thead>
+            <tbody id="evIndikatorBody"></tbody>
+          </table>
+        </div>
+
+        <div class="ev-2col">
+          <div>
+            <label for="realAnggaran">Realisasi anggaran</label>
+            <input id="realAnggaran" name="real_anggaran" type="number" min="0" placeholder="Rp">
+          </div>
+          <div>
+            <label for="jumlahPenerima">Jumlah peserta atau penerima</label>
+            <input id="jumlahPenerima" name="jumlah_penerima" type="number" min="0" placeholder="Angka">
+          </div>
+        </div>
+
+        <label for="faktorInput">Faktor pendukung</label>
+        <textarea id="faktorInput" name="faktor" rows="3" placeholder="Apa yang membantu program berjalan baik"></textarea>
+
+        <label for="kendalaInput">Kendala yang dihadapi</label>
+        <textarea id="kendalaInput" name="kendala" rows="3" placeholder="Pilih kategori kendala lalu jelaskan"></textarea>
+
+        <label for="pelajaranInput">Pelajaran untuk periode berikutnya</label>
+        <textarea id="pelajaranInput" name="pelajaran" rows="3" placeholder="Apa yang sebaiknya diulang atau diubah"></textarea>
+
+        <label>Penilaian keseluruhan</label>
+        <input type="hidden" name="penilaian" id="penilaianInput" value="">
+        <div class="ev-scores" role="group" aria-label="Penilaian keseluruhan">
+          {% for n in [1, 2, 3, 4, 5] %}
+            <button type="button" class="ev-score-btn" data-score="{{ n }}">{{ n }}</button>
+          {% endfor %}
+        </div>
+
+        <div class="ev-dropzone">
+          <span id="dokLabel">Unggah dokumentasi dan laporan</span>
+          <input type="file" name="dokumentasi" id="dokInput" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg">
+        </div>
+
+        <input type="hidden" name="mode" id="evModeInput" value="submit">
+        <div class="ev-actions">
+          <button type="button" class="ev-btn-draft" id="evCancelBtn">Batal</button>
+          <button type="submit" class="ev-btn-draft" id="btnSimpanDrafEv">Simpan draf</button>
+          <button type="submit" class="ev-btn-submit" id="btnKirimEv">Kirim evaluasi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+(function initEvalPopup() {
+  const modal = document.getElementById('evalModal');
+  if (!modal) return;
+
+  const form = document.getElementById('evalForm');
+  const closeBtn = document.getElementById('evModalClose');
+  const cancelBtn = document.getElementById('evCancelBtn');
+
+  const modalTitle = document.getElementById('evModalTitle');
+  const badgeStatus = document.getElementById('evBadgeStatus');
+  const evNama = document.getElementById('evNama');
+  const evDivisi = document.getElementById('evDivisi');
+  const evJadwal = document.getElementById('evJadwal');
+  const evAnggaran = document.getElementById('evAnggaran');
+  const indBody = document.getElementById('evIndikatorBody');
+
+  const realAnggaran = document.getElementById('realAnggaran');
+  const jumlahPenerima = document.getElementById('jumlahPenerima');
+  const faktorInput = document.getElementById('faktorInput');
+  const kendalaInput = document.getElementById('kendalaInput');
+  const pelajaranInput = document.getElementById('pelajaranInput');
+  const scoreInput = document.getElementById('penilaianInput');
+  const modeInput = document.getElementById('evModeInput');
+  const dokInput = document.getElementById('dokInput');
+  const dokLabel = document.getElementById('dokLabel');
+
+  const scoreBtns = [...document.querySelectorAll('.ev-score-btn')];
+
+  function formatRp(num) {
+    const n = Number(num || 0);
+    return 'Rp ' + n.toLocaleString('id-ID');
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function setScore(val) {
+    const v = String(val || '');
+    scoreInput.value = v;
+    scoreBtns.forEach(b => b.classList.toggle('is-on', b.dataset.score === v));
+  }
+
+  function renderIndikator(list, savedCapaian) {
+    let items = [];
+    try { items = JSON.parse(list || '[]'); } catch (e) { items = []; }
+    if (!Array.isArray(items) || !items.length) {
+      items = [['Peserta / penerima', 0]];
+    }
+
+    indBody.innerHTML = items.map((pair, idx) => {
+      const nama = Array.isArray(pair) ? pair[0] : 'Indikator';
+      const target = Number(Array.isArray(pair) ? pair[1] : 0) || 0;
+      const initVal = (idx === 0 && savedCapaian !== '') ? Number(savedCapaian) : '';
+      const pct = (target > 0 && initVal !== '') ? Math.round((initVal / target) * 100) : 0;
+      return `
+        <tr>
+          <td>${escapeHtml(nama)}</td>
+          <td>${escapeHtml(target)}</td>
+          <td>
+            <input
+              class="ev-real-input js-real-indikator"
+              name="real${idx}"
+              type="number"
+              min="0"
+              value="${escapeHtml(initVal)}"
+              data-target="${target}"
+              ${idx === 0 ? 'required' : ''}
+            >
+          </td>
+          <td class="js-capaian-pct">${pct}%</td>
+        </tr>
+      `;
+    }).join('');
+
+    indBody.querySelectorAll('.js-real-indikator').forEach(inp => {
+      inp.addEventListener('input', () => {
+        const out = inp.closest('tr')?.querySelector('.js-capaian-pct');
+        const target = Number(inp.dataset.target || 0);
+        const val = Number(inp.value || 0);
+        if (out) out.textContent = target > 0 ? Math.round((val / target) * 100) + '%' : '0%';
+      });
+    });
+  }
+
+  function openModal(btn) {
+    const nama = btn.dataset.nama || 'Program';
+    const sudahEval = btn.dataset.sudahEval === '1';
+
+    form.action = btn.dataset.action || '#';
+    modalTitle.textContent = (sudahEval ? 'Edit evaluasi — ' : 'Evaluasi — ') + nama;
+    badgeStatus.textContent = sudahEval ? '✓ Sudah eval' : '• Belum eval';
+    badgeStatus.className = sudahEval ? 'ev-badge-ok' : 'ev-badge-wait';
+
+    evNama.textContent = nama;
+    evDivisi.textContent = btn.dataset.divisi || '-';
+    evJadwal.textContent = btn.dataset.jadwal || '-';
+    evAnggaran.textContent = formatRp(btn.dataset.anggaran);
+
+    renderIndikator(btn.dataset.indikator, btn.dataset.realCapaian || '');
+
+    realAnggaran.value = btn.dataset.realAnggaran || '';
+    jumlahPenerima.value = btn.dataset.realCapaian || '';
+    faktorInput.value = btn.dataset.hasil || '';
+    kendalaInput.value = btn.dataset.kendala || '';
+    pelajaranInput.value = btn.dataset.pelajaran || '';
+    setScore(btn.dataset.skor || '');
+    modeInput.value = 'submit';
+
+    if (dokInput) dokInput.value = '';
+    if (dokLabel) dokLabel.textContent = 'Unggah dokumentasi dan laporan';
+
+    modal.classList.add('is-open');
+    modal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeModal() {
+    modal.classList.remove('is-open');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  document.querySelectorAll('.js-open-eval').forEach(btn => {
+    btn.addEventListener('click', () => openModal(btn));
+  });
+
+  scoreBtns.forEach(btn => {
+    btn.addEventListener('click', () => setScore(btn.dataset.score));
+  });
+
+  document.getElementById('btnSimpanDrafEv')?.addEventListener('click', () => {
+    modeInput.value = 'draft';
+  });
+  document.getElementById('btnKirimEv')?.addEventListener('click', () => {
+    modeInput.value = 'submit';
+  });
+
+  dokInput?.addEventListener('change', () => {
+    if (dokLabel && dokInput.files?.[0]) {
+      dokLabel.textContent = dokInput.files[0].name;
+    }
+  });
+
+  closeBtn?.addEventListener('click', closeModal);
+  cancelBtn?.addEventListener('click', closeModal);
+  modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && modal.classList.contains('is-open')) closeModal();
+  });
+})();
+</script>
 {% endblock %}

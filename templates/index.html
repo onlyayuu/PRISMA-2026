@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Login - PRISMA-2026</title>
-  <link rel="stylesheet" href="static/style.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <style>
     .login{display:grid;grid-template-columns:1.1fr 1fr;min-height:100vh}
     .login-side{position:relative;background:linear-gradient(160deg,#0D1B2A 0%,#1B263B 45%,#415A77 100%);color:#F4F1DE;padding:48px;display:flex;flex-direction:column;justify-content:center;gap:22px}
@@ -20,26 +20,76 @@
     .login-card h2{font-size:24px;margin:0 0 4px}
     .role{display:inline-block;margin:6px 0 4px;padding:3px 10px;border-radius:99px;background:var(--mute-b);color:var(--mute);font-size:12px;font-weight:700}
     .pw{position:relative}
-    .pw input{padding-right:110px}
-    .pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:4px 10px;font-size:13px}
+    .pw input{padding-right:52px}
+    .pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:6px;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:0;color:var(--ink2)}
+    .pw button:hover{color:var(--ink)}
     .err{list-style:none;margin:12px 0 0;padding:10px 14px;background:var(--bad-b);color:var(--bad);border-radius:8px;font-size:14px}
     .theme{position:absolute;top:16px;right:16px}
     @media(max-width:900px){.login{grid-template-columns:1fr}.login-side{padding:32px 24px}}
+
+    /* Enhancer interaktif & halus tanpa mengubah style asli */
+    .login-side{overflow:hidden}
+    .login-box{transition:transform .28s ease,box-shadow .28s ease;box-shadow:0 10px 24px rgba(0,0,0,.18)}
+    .login-box:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(0,0,0,.24)}
+    .steps li{cursor:pointer;transition:transform .2s ease,background .2s ease,border-color .2s ease,color .2s ease;user-select:none}
+    .steps li:hover,.steps li:focus-visible{transform:translateY(-2px);background:rgba(244,241,222,.14);border-color:#F4F1DE;outline:none}
+    .steps li.is-active{background:#F4F1DE;color:#0D1B2A;border-color:#F4F1DE;font-weight:700}
+    .step-note{margin:0;max-width:420px;font-size:13px;line-height:1.5;padding:10px 14px;border-left:3px solid #778D7A;background:rgba(244,241,222,.08);border-radius:0 8px 8px 0;transition:opacity .2s ease}
+    .login-card{animation:cardEnter .35s ease both}
+    @keyframes cardEnter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    .field-group{position:relative;margin-top:10px}
+    .field-group label{display:flex;justify-content:space-between;align-items:center}
+    .caps-hint{font-size:11px;color:var(--bad);font-weight:600;opacity:0;transition:opacity .15s ease}
+    .caps-hint.is-on{opacity:1}
+    .pw button{cursor:pointer;transition:background .15s ease,transform .15s ease}
+    .pw button:active{transform:translateY(-50%) scale(.96)}
+    .btn{position:relative;cursor:pointer;transition:transform .16s ease,opacity .2s ease,filter .2s ease}
+    .btn:hover:not(:disabled){filter:brightness(1.04)}
+    .btn:active:not(:disabled){transform:translateY(1px)}
+    .btn.is-loading{opacity:.85;pointer-events:none}
+    .btn.is-loading::after{content:"";display:inline-block;width:13px;height:13px;margin-left:8px;border:2px solid currentColor;border-right-color:transparent;border-radius:99px;vertical-align:-2px;animation:spin .7s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .theme{cursor:pointer;transition:transform .16s ease}
+    .theme:active{transform:scale(.96)}
+    .err{animation:shake .28s ease}
+    @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+
+    /* Transisi logo saat submit login menuju dashboard */
+    .dash-transition{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:linear-gradient(160deg,#0D1B2A 0%,#1B263B 45%,#415A77 100%);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .3s ease,visibility .3s ease}
+    .dash-transition.is-active{opacity:1;visibility:visible;pointer-events:auto}
+    .dash-transition-box{background:#F4F1DE;border-radius:20px;padding:22px 32px;box-shadow:0 18px 42px rgba(0,0,0,.3);transform:scale(.88);opacity:0;transition:transform .45s cubic-bezier(.22,1,.36,1),opacity .35s ease}
+    .dash-transition.is-active .dash-transition-box{transform:scale(1);opacity:1}
+    .dash-transition-box img{width:185px;display:block}
+    @media(prefers-reduced-motion:reduce){
+      .dash-transition{display:none}
+      .login-card,.btn.is-loading::after,.err{animation:none}
+    }
   </style>
 </head>
 <body>
+<div class="dash-transition" id="dashTransition" aria-hidden="true">
+  <div class="dash-transition-box">
+    <img src="{{ url_for('static', filename='img/logo-hima.png') }}" alt="">
+  </div>
+</div>
+
 <div class="login">
 
   <section class="login-side">
     <div class="login-box">
-      <img src="static/img/logo-hima.png" alt="Logo HIMA Prisma">
+      <img src="{{ url_for('static', filename='img/logo-hima.png') }}" alt="Logo HIMA Prisma">
     </div>
     <h1>Kelola pengurusan dari periode sampai rekomendasi</h1>
-    <p>Satu tempat untuk menyusun program kerja, menyetujui pengajuan, mencatat evakuasi, dan membaca hasil analisis.</p>
-    <ul class="steps">
-      <li>Periode</li><li>Program kerja</li><li>Persetujuan</li>
-      <li>Evaluasi</li><li>Analisis</li><li>Rekomendasi</li>
+    <p>Satu tempat untuk menyusun program kerja, menyetujui pengajuan, mencatat evaluasi, dan membaca hasil analisis.</p>
+    <ul class="steps" role="tablist" aria-label="Alur pengelolaan PRISMA-2026">
+      <li role="tab" tabindex="0" class="is-active" data-desc="Atur masa kepengurusan aktif dan tahun berjalan sebelum menyusun proker.">Periode</li>
+      <li role="tab" tabindex="0" data-desc="Catat rencana program kerja, target peserta, dan anggaran per divisi.">Program kerja</li>
+      <li role="tab" tabindex="0" data-desc="Tinjau dan setujui pengajuan program kerja yang masuk.">Persetujuan</li>
+      <li role="tab" tabindex="0" data-desc="Input realisasi capaian, anggaran terpakai, serta kendala kegiatan.">Evaluasi</li>
+      <li role="tab" tabindex="0" data-desc="Pantau persentase serapan dan status ketercapaian secara otomatis.">Analisis</li>
+      <li role="tab" tabindex="0" data-desc="Gunakan ringkasan evaluasi untuk keputusan kepengurusan berikutnya.">Rekomendasi</li>
     </ul>
+    <p class="step-note" id="stepNote" aria-live="polite">Atur masa kepengurusan aktif dan tahun berjalan sebelum menyusun proker.</p>
   </section>
 
   <section class="login-form">
@@ -59,19 +109,31 @@
         {% endif %}
       {% endwith %}
 
-      <form method="post" action="{{ url_for('index') }}">
-        <label for="username">Username</label>
-        <input id="username" type="text" name="username" autocomplete="username" required autofocus>
-
-        <label for="password">Password</label>
-        <div class="pw">
-          <input id="password" type="password" name="password" autocomplete="current-password" required>
-          <button type="button" onclick="lihat(this)">Tampilkan</button>
+      <form id="loginForm" method="post" action="{{ url_for('index') }}" novalidate>
+        <div class="field-group">
+          <label for="username">Username</label>
+          <input id="username" type="text" name="username" autocomplete="username" required autofocus>
         </div>
 
-        <button class="btn" type="submit" style="width:100%;margin-top:18px">Masuk</button>
+        <div class="field-group">
+          <label for="password">
+            <span>Password</span>
+            <span class="caps-hint" id="capsHint">Caps Lock aktif</span>
+          </label>
+          <div class="pw">
+            <input id="password" type="password" name="password" autocomplete="current-password" required>
+            <button type="button" id="pwToggle" aria-label="Tampilkan password" aria-pressed="false" onclick="lihat(this)">
+              <svg id="eyeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <button class="btn" id="submitBtn" type="submit" style="width:100%;margin-top:18px">Masuk</button>
       </form>
-      
+
       <p class="sub" style="margin-top:16px">Lupa akun? Hubungi admin HIMA.</p>
     </div>
   </section>
@@ -81,17 +143,99 @@
 <script>
   function setT(t){
     document.documentElement.setAttribute('data-theme', t);
-    document.getElementById('tg').textContent = t == 'light' ? '☾ Mode gelap' : '☀ Mode terang';
+    document.getElementById('tg').textContent = t === 'light' ? '☾ Mode gelap' : '☀ Mode terang';
     try { localStorage.setItem('hima-theme', t); } catch(e) {}
   }
-  function tg(){ setT(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light'); }
+  function tg(){
+    setT(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+  }
   function lihat(b){
     var i = document.getElementById('password');
+    var icon = document.getElementById('eyeIcon');
     var tampil = i.type === 'password';
     i.type = tampil ? 'text' : 'password';
-    b.textContent = tampil ? 'Sembunyikan' : 'Tampilkan';
+    b.setAttribute('aria-label', tampil ? 'Sembunyikan password' : 'Tampilkan password');
+    b.setAttribute('aria-pressed', tampil ? 'true' : 'false');
+    icon.innerHTML = tampil
+      ? '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/>'
+      : '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>';
+    i.focus();
   }
-  try { setT(localStorage.getItem('hima-theme') === 'dark' ? 'dark' : 'light');} catch(e) { setT('light'); }
+
+  // Chip alur interaktif (klik / Enter / Space)
+  (function initSteps(){
+    var items = document.querySelectorAll('.steps li[data-desc]');
+    var note = document.getElementById('stepNote');
+    if (!items.length || !note) return;
+
+    function selectItem(el){
+      items.forEach(function(li){
+        var active = li === el;
+        li.classList.toggle('is-active', active);
+        li.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      note.textContent = el.getAttribute('data-desc');
+    }
+
+    items.forEach(function(li){
+      li.addEventListener('click', function(){ selectItem(li); });
+      li.addEventListener('keydown', function(e){
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectItem(li);
+        }
+      });
+    });
+  })();
+
+  // Deteksi Caps Lock + animasi transisi logo saat menuju dashboard
+  (function initFormUX(){
+    var form = document.getElementById('loginForm');
+    var userInput = document.getElementById('username');
+    var passInput = document.getElementById('password');
+    var capsHint = document.getElementById('capsHint');
+    var submitBtn = document.getElementById('submitBtn');
+    var isSubmitting = false;
+
+    function checkCaps(e){
+      if (!capsHint || typeof e.getModifierState !== 'function') return;
+      capsHint.classList.toggle('is-on', e.getModifierState('CapsLock'));
+    }
+
+    if (passInput) {
+      passInput.addEventListener('keydown', checkCaps);
+      passInput.addEventListener('keyup', checkCaps);
+    }
+
+    if (form && submitBtn) {
+      form.addEventListener('submit', function(e){
+        if (isSubmitting) return;
+        if (!userInput.value.trim() || !passInput.value) {
+          e.preventDefault();
+          if (!userInput.value.trim()) userInput.focus();
+          else passInput.focus();
+          return;
+        }
+
+        e.preventDefault();
+        isSubmitting = true;
+        userInput.value = userInput.value.trim();
+        submitBtn.classList.add('is-loading');
+        submitBtn.textContent = 'Memproses...';
+
+        var overlay = document.getElementById('dashTransition');
+        var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (overlay && !reduce) {
+          overlay.classList.add('is-active');
+          window.setTimeout(function(){ form.submit(); }, 650);
+        } else {
+          form.submit();
+        }
+      });
+    }
+  })();
+
+  try { setT(localStorage.getItem('hima-theme') === 'dark' ? 'dark' : 'light'); } catch(e) { setT('light'); }
 </script>
 </body>
 </html>
