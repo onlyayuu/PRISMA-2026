@@ -33,17 +33,17 @@ if database_url.startswith('postgres://'):
 
 app.config['SQLALCHEMY_DATABASE_URI'] = database_url or None
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
+    'pool_pre_ping': True,
+    'pool_recycle': 300,
+}
 app.config['SECRET_KEY'] = os.getenv('SECRET_KEY') or 'dev-secret-prisma'
+
 db.init_app(app)
 
-if app.config['SQLALCHEMY_DATABASE_URI']:
+if os.getenv('RUN_DB_CREATE_ALL') == '1' and app.config['SQLALCHEMY_DATABASE_URI']:
     with app.app_context():
         db.create_all()
-
-db.init_app(app)
-
-with app.app_context():
-    db.create_all()
 
 
 def ke_int(val, default=None):
