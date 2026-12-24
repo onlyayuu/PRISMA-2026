@@ -109,7 +109,7 @@
         {% endif %}
       {% endwith %}
 
-      <form id="loginForm" method="post" action="{{ url_for('index') }}" novalidate>
+      <form id="loginForm" method="post" action="{{ url_for('login') }}" novalidate>
         <div class="field-group">
           <label for="username">Username</label>
           <input id="username" type="text" name="username" autocomplete="username" required autofocus>

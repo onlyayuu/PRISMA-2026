@@ -1,0 +1,1075 @@
+<!doctype html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PRISMA — Organizational Management & Intelligence Platform</title>
+  <style>
+    :root {
+      --bg: #f4f0e4;
+      --surf: #fbf9f2;
+      --surf-2: #efe9d8;
+      --ink: #16202a;
+      --ink2: #55616d;
+      --line: #ded6c5;
+      --pri: #3d5266;
+      --pri-hover: #2e3f4f;
+      --on-pri: #f7f5ee;
+      --ok: #1e6b43;
+      --ok-b: #dcf0e5;
+      --warn: #8c5c00;
+      --warn-b: #f8e8bc;
+      --shadow: 0 20px 50px rgba(22, 32, 42, 0.08);
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    [data-theme="dark"] {
+      --bg: #11161b;
+      --surf: #182028;
+      --surf-2: #202a34;
+      --ink: #eef2f5;
+      --ink2: #9aa7b4;
+      --line: #2b3744;
+      --pri: #6b89a6;
+      --pri-hover: #7f9dbb;
+      --on-pri: #0f151b;
+      --ok: #6cd09b;
+      --ok-b: rgba(30, 107, 67, 0.25);
+      --warn: #f2c45a;
+      --warn-b: rgba(194, 138, 18, 0.22);
+      --shadow: 0 22px 55px rgba(0, 0, 0, 0.38);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    .scroll-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 3px;
+      width: 0%;
+      background: var(--pri);
+      z-index: 50;
+      transition: width 0.08s linear;
+    }
+
+    .wrap {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Navbar */
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      backdrop-filter: blur(14px);
+      background: color-mix(in srgb, var(--bg) 84%, transparent);
+      border-bottom: 1px solid var(--line);
+    }
+    .nav-in {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 72px;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+    }
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      flex: 0 0 auto;
+      transition: transform 0.35s var(--ease-spring);
+    }
+    .brand:hover .brand-logo {
+      transform: translateY(-2px) scale(1.05);
+    }
+    .brand small {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--ink2);
+      letter-spacing: 0.08em;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .nav-links a {
+      position: relative;
+      text-decoration: none;
+      color: var(--ink2);
+      font-size: 14px;
+      font-weight: 600;
+      padding: 4px 0;
+    }
+    .nav-links a::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 0;
+      height: 2px;
+      background: var(--pri);
+      transition: width 0.25s var(--ease-spring);
+    }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-links a:hover::after { width: 100%; }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border-radius: 12px;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.25s var(--ease-spring), background 0.2s ease;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-pri {
+      background: var(--pri);
+      color: var(--on-pri);
+    }
+    .btn-pri:hover {
+      background: var(--pri-hover);
+      transform: translateY(-2px);
+    }
+    .btn-ghost {
+      background: var(--surf);
+      color: var(--ink);
+      border-color: var(--line);
+    }
+    .btn-ghost:hover {
+      background: var(--surf-2);
+      transform: translateY(-1px);
+    }
+
+    /* Hero */
+    .hero { padding: 62px 0 54px; }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.96fr);
+      gap: 40px;
+      align-items: center;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--surf);
+      border: 1px solid var(--line);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink2);
+      margin-bottom: 18px;
+    }
+    .pulse-dot {
+      position: relative;
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--ok);
+    }
+    .pulse-dot::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: 999px;
+      border: 2px solid var(--ok);
+      animation: ripple 2s ease-out infinite;
+    }
+    @keyframes ripple {
+      0% { transform: scale(0.7); opacity: 0.85; }
+      100% { transform: scale(1.85); opacity: 0; }
+    }
+    h1 {
+      margin: 0 0 16px;
+      font-size: clamp(34px, 4.8vw, 52px);
+      line-height: 1.09;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+    }
+    .lead {
+      margin: 0 0 28px;
+      font-size: 17px;
+      color: var(--ink2);
+      max-width: 55ch;
+    }
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 30px;
+    }
+    .trust {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .trust-box {
+      background: var(--surf);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px 16px;
+      transition: transform 0.3s var(--ease-spring);
+    }
+    .trust-box:hover { transform: translateY(-3px); }
+    .trust-box b { display: block; font-size: 17px; letter-spacing: -0.02em; }
+    .trust-box span { font-size: 12.5px; color: var(--ink2); }
+
+    /* Hero Right: Character + Preview */
+    .stage-card {
+      background: var(--surf);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 22px;
+      box-shadow: var(--shadow);
+    }
+    .mascot-stage {
+      position: relative;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      overflow: hidden;
+    }
+    .mascot-btn {
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+    }
+    .mascot-svg {
+      width: 112px;
+      height: 112px;
+      animation: floatChar 3.4s ease-in-out infinite;
+      transform-origin: center bottom;
+    }
+    .mascot-svg.wave .arm-right {
+      animation: waveHand 0.7s ease-in-out 2;
+      transform-origin: 86px 64px;
+    }
+    .mascot-svg.happy {
+      animation: hopChar 0.55s var(--ease-spring);
+    }
+    .eye-lid {
+      animation: blinkEyes 4.6s ease-in-out infinite;
+      transform-origin: center;
+    }
+    @keyframes floatChar {
+      0%, 100% { transform: translateY(0) rotate(0deg); }
+      50% { transform: translateY(-6px) rotate(1.2deg); }
+    }
+    @keyframes hopChar {
+      0% { transform: translateY(0) scale(1); }
+      45% { transform: translateY(-12px) scale(1.04, 0.96); }
+      100% { transform: translateY(0) scale(1); }
+    }
+    @keyframes waveHand {
+      0%, 100% { transform: rotate(0deg); }
+      35% { transform: rotate(-28deg); }
+      70% { transform: rotate(14deg); }
+    }
+    @keyframes blinkEyes {
+      0%, 94%, 100% { transform: scaleY(1); }
+      97% { transform: scaleY(0.1); }
+    }
+
+    .bubble-box { flex: 1; min-width: 0; }
+    .bubble {
+      display: inline-block;
+      background: var(--surf);
+      border: 1px solid var(--line);
+      border-radius: 14px 14px 14px 4px;
+      padding: 10px 14px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+    .bubble-sub {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .say-btn {
+      background: var(--surf);
+      border: 1px solid var(--line);
+      color: var(--ink2);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .say-btn:hover { color: var(--ink); border-color: var(--pri); }
+
+    .preview-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .period-tabs {
+      display: inline-flex;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .p-tab {
+      border: none;
+      background: transparent;
+      color: var(--ink2);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .p-tab.active {
+      background: var(--pri);
+      color: var(--on-pri);
+    }
+    .mini-kpis {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .mini-kpi {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 13px 14px;
+    }
+    .mini-kpi small { color: var(--ink2); font-size: 12px; display: block; }
+    .mini-kpi strong { font-size: 23px; letter-spacing: -0.02em; }
+
+    .meter-box {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .meter-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 700;
+      margin-bottom: 7px;
+    }
+    .meter-track {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--surf-2);
+      overflow: hidden;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 84%;
+      border-radius: 999px;
+      background: var(--pri);
+      transition: width 0.6s var(--ease-spring);
+    }
+    .preview-list { display: flex; flex-direction: column; gap: 9px; }
+    .preview-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-size: 13.5px;
+    }
+    .tag {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .tag-ok { background: var(--ok-b); color: var(--ok); }
+    .tag-warn { background: var(--warn-b); color: var(--warn); }
+
+    /* Sections */
+    section.sec { padding: 64px 0; }
+    .sec-head { max-width: 64ch; margin-bottom: 26px; }
+    .sec-head h2 {
+      margin: 0 0 8px;
+      font-size: clamp(26px, 3.2vw, 36px);
+      letter-spacing: -0.025em;
+    }
+    .sec-head p { margin: 0; color: var(--ink2); }
+
+    .explorer-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .m-tab {
+      border: 1px solid var(--line);
+      background: var(--surf);
+      color: var(--ink2);
+      font-weight: 700;
+      font-size: 13.5px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .m-tab.active {
+      background: var(--pri);
+      color: var(--on-pri);
+      border-color: var(--pri);
+    }
+    .explorer-panel {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+      gap: 24px;
+      background: var(--surf);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 28px;
+      box-shadow: var(--shadow);
+    }
+    .explorer-panel h3 { margin: 0 0 8px; font-size: 22px; }
+    .explorer-panel p { margin: 0 0 14px; color: var(--ink2); }
+    .bullets { margin: 0; padding-left: 18px; font-size: 14.5px; }
+    .bullets li { margin-bottom: 6px; }
+    .spec-box {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .spec-box small { color: var(--ink2); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+    .spec-box strong { font-size: 18px; display: block; margin-top: 4px; }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+      margin-top: 22px;
+    }
+    .feat {
+      background: var(--surf);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 24px;
+      transition: transform 0.3s var(--ease-spring);
+    }
+    .feat:hover { transform: translateY(-5px); }
+    .feat-num {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background: var(--surf-2);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 13px;
+      margin-bottom: 14px;
+    }
+    .feat h3 { margin: 0 0 8px; font-size: 18px; }
+    .feat p { margin: 0; color: var(--ink2); font-size: 14.5px; }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .step {
+      background: var(--surf);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 22px;
+      cursor: pointer;
+      transition: transform 0.25s var(--ease-spring), border-color 0.2s ease;
+    }
+    .step:hover { transform: translateY(-3px); }
+    .step.is-selected { border-color: var(--pri); }
+    .step span {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--pri);
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+    }
+    .step h4 { margin: 6px 0 6px; font-size: 16.5px; }
+    .step p { margin: 0; color: var(--ink2); font-size: 13.5px; }
+
+    .cta-band {
+      background: var(--pri);
+      color: var(--on-pri);
+      border-radius: 24px;
+      padding: 40px 36px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .cta-band h2 { margin: 0 0 6px; font-size: 28px; letter-spacing: -0.02em; }
+    .cta-band p { margin: 0; opacity: 0.9; max-width: 52ch; }
+    .cta-band .btn-ghost {
+      background: var(--on-pri);
+      color: var(--ink);
+      border-color: transparent;
+    }
+
+    footer {
+      padding: 34px 0 48px;
+      color: var(--ink2);
+      font-size: 13.5px;
+      border-top: 1px solid var(--line);
+      margin-top: 48px;
+    }
+    .foot-in {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .foot-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .reveal {
+      opacity: 0;
+      transform: translateY(18px);
+      transition: opacity 0.6s var(--ease-spring), transform 0.6s var(--ease-spring);
+    }
+    .reveal.in { opacity: 1; transform: translateY(0); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+      }
+      .reveal { opacity: 1; transform: none; }
+    }
+
+    @media (max-width: 920px) {
+      .hero-grid, .explorer-panel, .grid-3, .flow { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="scroll-bar" id="scrollBar" aria-hidden="true"></div>
+
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a class="brand" href="#top">
+        <!-- Logo Prisma SVG -->
+        <svg class="brand-logo" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <polygon points="20,4 36,33 4,33" fill="var(--pri)" />
+          <polygon points="20,4 36,33 20,25" fill="var(--on-pri)" fill-opacity="0.22" />
+          <line x1="20" y1="4" x2="20" y2="33" stroke="var(--on-pri)" stroke-width="1.6" stroke-opacity="0.55" />
+        </svg>
+        <span>
+          PRISMA
+          <small>ORGANIZATIONAL INTELLIGENCE</small>
+        </span>
+      </a>
+
+      <nav class="nav-links" aria-label="Navigasi utama">
+        <a href="#fitur">Fitur</a>
+        <a href="#alur">Alur kerja</a>
+        <a href="#ringkasan">Keunggulan</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button type="button" class="btn btn-ghost" id="themeToggle">Tema</button>
+        <a class="btn btn-pri" href="{{ url_for('dashboard') if is_logged_in else url_for('login') }}">
+          {{ 'Buka Dashboard' if is_logged_in else 'Masuk' }}
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="reveal in">
+          <div class="pill"><span class="pulse-dot"></span> Manajemen Kepengurusan & Evaluasi Berbasis Data</div>
+          <h1>Satu ruang kerja untuk menyusun, mengevaluasi, dan mewariskan periode.</h1>
+          <p class="lead">
+            PRISMA menyatukan periode kepengurusan, struktur divisi, program kerja, evaluasi capaian,
+            dan rekomendasi lintas periode agar keputusan berikutnya lebih terukur.
+          </p>
+          <div class="hero-cta">
+            <a class="btn btn-pri" href="{{ url_for('dashboard') if is_logged_in else url_for('login') }}">
+            {{ 'Buka Dashboard' if is_logged_in else 'Masuk ke Dashboard' }}
+            </a>
+            <a class="btn btn-ghost" href="#fitur">Jelajahi fitur</a>
+          </div>
+          <div class="trust">
+            <div class="trust-box">
+              <b>Multi-periode</b>
+              <span>Arsip terikat per kepengurusan</span>
+            </div>
+            <div class="trust-box">
+              <b>Realisasi</b>
+              <span>Target vs capaian & anggaran</span>
+            </div>
+            <div class="trust-box">
+              <b>Engine</b>
+              <span>Rekomendasi otomatis</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="stage-card reveal in">
+          <!-- Karakter Maskot Prisma -->
+          <div class="mascot-stage">
+            <button type="button" class="mascot-btn" id="mascotBtn" aria-label="Sapa karakter PRISMA">
+              <svg class="mascot-svg" id="mascotSvg" viewBox="0 0 120 120" fill="none">
+                <!-- Bayangan -->
+                <ellipse cx="60" cy="108" rx="28" ry="6" fill="var(--ink)" fill-opacity="0.12" />
+                <!-- Tangan kiri -->
+                <path d="M31 67 Q20 74 26 83" stroke="var(--pri)" stroke-width="6" stroke-linecap="round" />
+                <!-- Tangan kanan (melambai) -->
+                <g class="arm-right">
+                  <path d="M89 65 Q103 55 104 43" stroke="var(--pri)" stroke-width="6" stroke-linecap="round" />
+                </g>
+                <!-- Badan Prisma -->
+                <polygon points="60,14 96,94 24,94" fill="var(--pri)" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round" />
+                <polygon points="60,14 96,94 60,81" fill="var(--on-pri)" fill-opacity="0.16" />
+                <!-- Pipi -->
+                <circle cx="44" cy="72" r="5" fill="#e59876" fill-opacity="0.75" />
+                <circle cx="76" cy="72" r="5" fill="#e59876" fill-opacity="0.75" />
+                <!-- Mata -->
+                <g class="eye-lid">
+                  <circle cx="49" cy="64" r="4.5" fill="var(--on-pri)" />
+                  <circle cx="71" cy="64" r="4.5" fill="var(--on-pri)" />
+                </g>
+                <!-- Senyum -->
+                <path d="M53 74 Q60 80 67 74" stroke="var(--on-pri)" stroke-width="3" stroke-linecap="round" />
+              </svg>
+            </button>
+
+            <div class="bubble-box">
+              <div class="bubble" id="mascotBubble">Halo! Klik aku atau ganti periode di bawah ya.</div>
+              <div class="bubble-sub">
+                <button type="button" class="say-btn" id="waveBtn">Sapa PRISMA</button>
+                <span style="font-size:12px;color:var(--ink2)">Maskot PRISMA</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Simulasi Periode -->
+          <div class="preview-top">
+            <div class="period-tabs" role="tablist" aria-label="Simulasi periode">
+              <button type="button" class="p-tab active" data-period="2526">2025/2026</button>
+              <button type="button" class="p-tab" data-period="2627">2026/2027</button>
+              <button type="button" class="p-tab" data-period="2425">2024/2025</button>
+            </div>
+            <span class="tag tag-ok" id="prevBadge">Periode Aktif</span>
+          </div>
+
+          <div class="mini-kpis">
+            <div class="mini-kpi">
+              <small>Rata-rata capaian</small>
+              <strong id="prevScore">84%</strong>
+            </div>
+            <div class="mini-kpi">
+              <small>Program terevaluasi</small>
+              <strong id="prevEval">18 / 20</strong>
+            </div>
+          </div>
+
+          <div class="meter-box">
+            <div class="meter-head">
+              <span>Indeks kesehatan kepengurusan</span>
+              <span id="prevPctText">84%</span>
+            </div>
+            <div class="meter-track">
+              <div class="meter-fill" id="prevMeter"></div>
+            </div>
+          </div>
+
+          <div class="preview-list" id="prevRows">
+            <div class="preview-row">
+              <div>
+                <strong>BPH & Koordinasi</strong><br>
+                <small style="color:var(--ink2)">Sinkronisasi proker lintas divisi</small>
+              </div>
+              <span class="tag tag-ok">On Track</span>
+            </div>
+            <div class="preview-row">
+              <div>
+                <strong>Seminar & Evaluasi</strong><br>
+                <small style="color:var(--ink2)">Kendala kehadiran peserta tercatat</small>
+              </div>
+              <span class="tag tag-warn">Perlu Tinjau</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" id="fitur">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <h2>Dibangun untuk ritme organisasi yang rapi</h2>
+          <p>Klik modul di bawah untuk melihat bagaimana setiap komponen bekerja dalam satu siklus kepengurusan.</p>
+        </div>
+
+        <div class="explorer-tabs reveal" role="tablist" aria-label="Eksplorasi modul">
+          <button type="button" class="m-tab active" data-mod="periode">Periode</button>
+          <button type="button" class="m-tab" data-mod="divisi">Divisi & Anggota</button>
+          <button type="button" class="m-tab" data-mod="program">Program Kerja</button>
+          <button type="button" class="m-tab" data-mod="engine">Intelligence Engine</button>
+        </div>
+
+        <div class="explorer-panel reveal" id="explorerPanel">
+          <div>
+            <h3 id="modTitle">Periode Kepengurusan</h3>
+            <p id="modDesc">Menjaga satu periode aktif pada satu waktu agar program, anggaran, dan riwayat ketua tidak saling tumpang tindih.</p>
+            <ul class="bullets" id="modBullets">
+              <li>Penetapan ketua terpilih terhubung ke data anggota BPH.</li>
+              <li>Riwayat periode tersimpan rapi beserta jumlah program.</li>
+              <li>Penutupan periode mengunci data untuk arsip akhir.</li>
+            </ul>
+          </div>
+          <div class="spec-box">
+            <div>
+              <small>Output utama</small>
+              <strong id="modSpec">Arsip & Lock Status</strong>
+            </div>
+            <a class="btn btn-pri" href="{{ url_for('dashboard') if is_logged_in else url_for('login') }}">
+            {{ 'Buka Dashboard' if is_logged_in else 'Masuk' }}
+            </a>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <article class="feat reveal">
+            <div class="feat-num">01</div>
+            <h3>Periode & Kepengurusan</h3>
+            <p>Kelola satu periode aktif pada satu waktu, pantau ketua terpilih, dan kunci arsip saat periode ditutup.</p>
+          </article>
+          <article class="feat reveal">
+            <div class="feat-num">02</div>
+            <h3>Divisi & Keanggotaan</h3>
+            <p>Susun kepala divisi dan anggota per periode tanpa mencampur riwayat kepengurusan sebelumnya.</p>
+          </article>
+          <article class="feat reveal">
+            <div class="feat-num">03</div>
+            <h3>Program & Evaluasi</h3>
+            <p>Lacak status draf, pengajuan, berjalan, hingga selesai beserta realisasi anggaran dan kendala lapangan.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" id="alur">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <h2>Alur kerja empat langkah</h2>
+          <p id="flowCaption">Klik salah satu kartu untuk menyorot fokus tahap tersebut.</p>
+        </div>
+        <div class="flow">
+          <div class="step is-selected" data-note="Tahap 1: Tetapkan rentang kepengurusan, ketua, dan divisi awal.">
+            <span>Langkah 1</span>
+            <h4>Buka periode</h4>
+            <p>Tetapkan rentang kepengurusan dan struktur divisi awal.</p>
+          </div>
+          <div class="step" data-note="Tahap 2: Ajukan program kerja beserta target peserta dan rencana anggaran.">
+            <span>Langkah 2</span>
+            <h4>Ajukan program</h4>
+            <p>Catat target, jadwal, dan rencana anggaran tiap divisi.</p>
+          </div>
+          <div class="step" data-note="Tahap 3: Input capaian aktual, realisasi dana, serta kendala di lapangan.">
+            <span>Langkah 3</span>
+            <h4>Catat evaluasi</h4>
+            <p>Bandingkan capaian aktual, realisasi dana, dan kendala.</p>
+          </div>
+          <div class="step" data-note="Tahap 4: Tinjau risiko divisi dan rekomendasi prioritas untuk periode baru.">
+            <span>Langkah 4</span>
+            <h4>Terapkan insight</h4>
+            <p>Gunakan ringkasan analisis untuk menyusun prioritas baru.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" id="ringkasan">
+      <div class="wrap">
+        <div class="cta-band reveal">
+          <div>
+            <h2>Siap merapikan rekam jejak kepengurusan?</h2>
+            <p>Masuk menggunakan akun pengurus untuk membuka dashboard, memfilter periode, dan meninjau program.</p>
+          </div>
+          <a class="btn btn-pri" href="{{ url_for('dashboard') if is_logged_in else url_for('login') }}">
+  {{ 'Buka Dashboard' if is_logged_in else 'Masuk' }}
+</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-in">
+      <span class="foot-brand">
+        <svg width="20" height="20" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <polygon points="20,4 36,33 4,33" fill="var(--pri)" />
+        </svg>
+        PRISMA · Organizational Management & Intelligence Platform
+      </span>
+      <span>Akses terbatas untuk anggota & pengurus terdaftar</span>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const saved = localStorage.getItem('prisma_landing_theme');
+      if (saved === 'dark' || saved === 'light') root.setAttribute('data-theme', saved);
+
+      document.getElementById('themeToggle')?.addEventListener('click', () => {
+        const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        localStorage.setItem('prisma_landing_theme', next);
+      });
+
+      const scrollBar = document.getElementById('scrollBar');
+      window.addEventListener('scroll', () => {
+        const h = document.documentElement.scrollHeight - window.innerHeight;
+        const pct = h > 0 ? (window.scrollY / h) * 100 : 0;
+        if (scrollBar) scrollBar.style.width = pct.toFixed(1) + '%';
+      }, { passive: true });
+
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            e.target.classList.add('in');
+            observer.unobserve(e.target);
+          }
+        });
+      }, { threshold: 0.12 });
+      document.querySelectorAll('.reveal').forEach((el) => observer.observe(el));
+
+      // Karakter maskot interaktif
+      const mascotSvg = document.getElementById('mascotSvg');
+      const mascotBubble = document.getElementById('mascotBubble');
+      const lines = [
+        'Halo! Semangat rekap prokernya hari ini.',
+        'Jangan lupa cek evaluasi sebelum tutup periode.',
+        'Satu periode aktif biar datanya tetap bersih!',
+        'Siap masuk ke dashboard? Klik tombol Masuk ya.'
+      ];
+      let lineIdx = 0;
+
+      function triggerMascot(customText) {
+        if (!mascotSvg || !mascotBubble) return;
+        mascotSvg.classList.remove('wave', 'happy');
+        void mascotSvg.offsetWidth;
+        mascotSvg.classList.add('wave', 'happy');
+        if (customText) {
+          mascotBubble.textContent = customText;
+        } else {
+          lineIdx = (lineIdx + 1) % lines.length;
+          mascotBubble.textContent = lines[lineIdx];
+        }
+      }
+
+      document.getElementById('mascotBtn')?.addEventListener('click', () => triggerMascot());
+      document.getElementById('waveBtn')?.addEventListener('click', () => triggerMascot('Hai! PRISMA siap bantu pantau divisi.'));
+
+      // Simulasi periode
+      const periodData = {
+        '2526': {
+          badge: 'Periode Aktif',
+          badgeCls: 'tag-ok',
+          score: 84,
+          evalText: '18 / 20',
+          note: 'Periode 2025/2026 aman di 84%!',
+          rows: [
+            { title: 'BPH & Koordinasi', sub: 'Sinkronisasi proker lintas divisi', tag: 'On Track', cls: 'tag-ok' },
+            { title: 'Seminar & Evaluasi', sub: 'Kendala kehadiran peserta tercatat', tag: 'Perlu Tinjau', cls: 'tag-warn' }
+          ]
+        },
+        '2627': {
+          badge: 'Drafting',
+          badgeCls: 'tag-warn',
+          score: 62,
+          evalText: '5 / 16',
+          note: 'Periode 2026/2027 masih tahap penyusunan.',
+          rows: [
+            { title: 'Pemetaan Divisi', sub: 'Penugasan kepala divisi tahap awal', tag: 'On Track', cls: 'tag-ok' },
+            { title: 'Anggaran Rencana', sub: 'Menunggu verifikasi bendahara', tag: 'Perlu Tinjau', cls: 'tag-warn' }
+          ]
+        },
+        '2425': {
+          badge: 'Arsip Terkunci',
+          badgeCls: 'tag-ok',
+          score: 91,
+          evalText: '22 / 22',
+          note: 'Arsip 2024/2025 rapi banget (91%).',
+          rows: [
+            { title: 'Laporan Akhir', sub: 'Seluruh program selesai dievaluasi', tag: 'Selesai', cls: 'tag-ok' },
+            { title: 'Rekomendasi Warisan', sub: '3 insight diteruskan ke 2025/2026', tag: 'Arsip', cls: 'tag-ok' }
+          ]
+        }
+      };
+
+      const prevBadge = document.getElementById('prevBadge');
+      const prevScore = document.getElementById('prevScore');
+      const prevEval = document.getElementById('prevEval');
+      const prevPctText = document.getElementById('prevPctText');
+      const prevMeter = document.getElementById('prevMeter');
+      const prevRows = document.getElementById('prevRows');
+
+      document.querySelectorAll('.p-tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          document.querySelectorAll('.p-tab').forEach((t) => t.classList.toggle('active', t === tab));
+          const d = periodData[tab.dataset.period];
+          if (!d) return;
+          prevBadge.textContent = d.badge;
+          prevBadge.className = 'tag ' + d.badgeCls;
+          prevScore.textContent = d.score + '%';
+          prevEval.textContent = d.evalText;
+          prevPctText.textContent = d.score + '%';
+          prevMeter.style.width = d.score + '%';
+          prevRows.innerHTML = d.rows.map((r) => `
+            <div class="preview-row">
+              <div>
+                <strong>${r.title}</strong><br>
+                <small style="color:var(--ink2)">${r.sub}</small>
+              </div>
+              <span class="tag ${r.cls}">${r.tag}</span>
+            </div>
+          `).join('');
+          triggerMascot(d.note);
+        });
+      });
+
+      // Eksplorasi modul
+      const modData = {
+        periode: {
+          title: 'Periode Kepengurusan',
+          desc: 'Menjaga satu periode aktif pada satu waktu agar program, anggaran, dan riwayat ketua tidak saling tumpang tindih.',
+          bullets: [
+            'Penetapan ketua terpilih terhubung ke data anggota BPH.',
+            'Riwayat periode tersimpan rapi beserta jumlah program.',
+            'Penutupan periode mengunci data untuk arsip akhir.'
+          ],
+          spec: 'Arsip & Lock Status'
+        },
+        divisi: {
+          title: 'Divisi & Keanggotaan',
+          desc: 'Memisahkan susunan anggota per periode sehingga perpindahan jabatan atau divisi tetap terdokumentasi.',
+          bullets: [
+            'Filter anggota mengikuti periode yang sedang dibuka.',
+            'Identitas kepala divisi otomatis tersorot.',
+            'Mendukung tambah, ubah, dan hapus anggota per divisi.'
+          ],
+          spec: 'Struktur Per Periode'
+        },
+        program: {
+          title: 'Program Kerja & Evaluasi',
+          desc: 'Mengawal program dari draf hingga selesai lalu membandingkan target peserta dan anggaran dengan realisasi.',
+          bullets: [
+            'Filter status cepat: Draf, Diajukan, Disetujui, Ditolak, Selesai.',
+            'Pencatatan kendala dan hasil kegiatan di tiap evaluasi.',
+            'Akses detail dan edit langsung dari tabel.'
+          ],
+          spec: 'Target vs Realisasi'
+        },
+        engine: {
+          title: 'Intelligence Engine',
+          desc: 'Mengubah catatan evaluasi mentah menjadi sinyal risiko, kekuatan divisi, dan rekomendasi periode berikutnya.',
+          bullets: [
+            'Mendeteksi divisi di bawah ambang capaian secara otomatis.',
+            'Menghitung frekuensi kendala dari evaluasi terakhir.',
+            'Menyusun prioritas tindakan untuk pengurus baru.'
+          ],
+          spec: 'Insight & Rekomendasi'
+        }
+      };
+
+      const modTitle = document.getElementById('modTitle');
+      const modDesc = document.getElementById('modDesc');
+      const modBullets = document.getElementById('modBullets');
+      const modSpec = document.getElementById('modSpec');
+
+      document.querySelectorAll('.m-tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          document.querySelectorAll('.m-tab').forEach((t) => t.classList.toggle('active', t === tab));
+          const m = modData[tab.dataset.mod];
+          if (!m) return;
+          modTitle.textContent = m.title;
+          modDesc.textContent = m.desc;
+          modBullets.innerHTML = m.bullets.map((b) => `<li>${b}</li>`).join('');
+          modSpec.textContent = m.spec;
+        });
+      });
+
+      // Alur kerja
+      const flowCaption = document.getElementById('flowCaption');
+      document.querySelectorAll('.step').forEach((step) => {
+        step.addEventListener('click', () => {
+          document.querySelectorAll('.step').forEach((s) => s.classList.toggle('is-selected', s === step));
+          if (flowCaption && step.dataset.note) flowCaption.textContent = step.dataset.note;
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -129,18 +129,39 @@ def _handle_login():
     return render_template('index.html')
 
 
-@app.route('/', methods=['GET', 'POST'])
+@app.route("/")
 def index():
-    if request.method == 'GET' and 'user_id' in session:
-        return redirect(url_for('dashboard'))
-    return _handle_login()
+    return render_template("landing.html", is_logged_in=bool(session.get("user_id")))
+
+
+@app.route("/masuk")
+def masuk():
+    if session.get("user_id"):
+        return redirect(url_for("dashboard"))
+    return redirect(url_for("login"))
 
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
-    if request.method == 'GET' and 'user_id' in session:
+    if request.method == 'GET' and session.get('user_id'):
         return redirect(url_for('dashboard'))
-    return _handle_login()
+
+    if request.method == 'POST':
+        username = request.form.get('username', '').strip()
+        password = request.form.get('password', '')
+
+        user = users.query.filter_by(username=username).first()
+        if user and check_password_hash(user.password, password):
+            session.permanent = True
+            session['user_id'] = user.id
+            session['username'] = user.username
+            session['role'] = user.role or 'user'
+            return redirect(url_for('dashboard'))
+
+        flash('Username atau password salah.')
+        return render_template('index.html')
+
+    return render_template('index.html')
 
 
 @app.route('/logout')
