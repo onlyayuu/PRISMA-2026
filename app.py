@@ -14,6 +14,7 @@ from models import (
     division_members,
     programs,
     evaluations,
+    recommendation_decisions,
     users,
 )
 from data_evaluasi import ambil_data_evaluasi
@@ -156,6 +157,10 @@ def dashboard():
     member_list = division_members.query.order_by(division_members.nama.asc()).all()
     program_list = programs.query.order_by(programs.id.desc()).all()
     eval_list = evaluations.query.order_by(evaluations.id.desc()).all()
+    recommendation_decision_map = {
+        decision.program_id: decision.status
+        for decision in recommendation_decisions.query.all()
+    }
 
     total_anggaran = db.session.query(
         func.coalesce(func.sum(programs.anggaran_rencana), 0)
@@ -185,6 +190,7 @@ def dashboard():
         members=member_list,
         programs=program_list,
         evaluations=eval_list,
+        recommendation_decision_map=recommendation_decision_map,
         ringkasan=ringkasan,
         total_anggaran=total_anggaran,
         total_realisasi=total_realisasi,
@@ -537,6 +543,36 @@ def delete_program(id):
         'Program masih dipakai evaluasi, tidak bisa dihapus.',
         anchor='#program',
     )
+
+
+@app.route('/programs/<int:id>/recommendation-decision', methods=['POST'])
+@login_required
+def set_recommendation_decision(id):
+    program = db.get_or_404(programs, id)
+    decision_status = request.form.get('decision', '').strip()
+    raw_period_id = request.form.get('period_id', '').strip()
+    period_id = ke_int(raw_period_id)
+
+    if program.status != 'completed' or decision_status not in ('accepted', 'rejected'):
+        flash('Keputusan rekomendasi tidak valid.')
+    else:
+        decision = db.session.get(recommendation_decisions, program.id)
+        if decision is None:
+            decision = recommendation_decisions(
+                program_id=program.id,
+                status=decision_status,
+            )
+            db.session.add(decision)
+        else:
+            decision.status = decision_status
+
+        db.session.commit()
+        flash('Rekomendasi diterima.' if decision_status == 'accepted' else 'Rekomendasi ditolak.')
+
+    if raw_period_id and (not period_id or not db.session.get(periods, period_id)):
+        period_id = program.period_id
+    dashboard_url = url_for('dashboard', period_id=period_id) if period_id else url_for('dashboard')
+    return redirect(dashboard_url + '#rekomendasi')
 
 
 # === EVALUATIONS ===

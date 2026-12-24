@@ -192,7 +192,8 @@
     'judul': 'Tindak lanjut: ' ~ item.nama,
     'divisi': item.divisi,
     'saran': item.saran,
-    'proker_nama': item.nama
+    'proker_nama': item.nama,
+    'status': recommendation_decision_map.get(item.id, 'pending')
   }] %}
 {% endfor %}
 
@@ -520,9 +521,10 @@
           {% set cnt = (div_members_map.get(d.id|string, []))|length %}
           <button
             type="button"
-            class="div-item js-div-tab {{ 'is-active' if loop.first }}"
+            class="div-item searchable-row js-div-tab {{ 'is-active' if loop.first }}"
             data-div-id="{{ d.id }}"
             data-nama="{{ d.nama_divisi }}"
+            data-search="{{ (d.nama_divisi ~ ' ' ~ (div_members_map.get(d.id|string, [])|map(attribute='nama')|join(' ')))|lower }}"
             data-deskripsi="{{ d.deskripsi or '' }}"
             data-jumlah-anggota="{{ cnt }}"
             data-jumlah-program="{{ item.prog_cnt }}"
@@ -536,32 +538,35 @@
       </div>
 
       <div class="div-detail" id="divDetailPanel">
-        <div class="div-detail-top">
-          <h2 id="divDetailTitle">Divisi {{ first_item.div.nama_divisi }}</h2>
-          <div class="row" style="gap:10px">
-            <a class="div-btn-outline" id="divEditBtn" href="{{ url_for('edit_division', id=first_item.div.id) }}">Edit divisi</a>
-            <button type="button" class="div-btn-primary" id="openTambahAnggota">+ Tambah anggota</button>
+        <div id="divDetailContent">
+          <div class="div-detail-top">
+            <h2 id="divDetailTitle">Divisi {{ first_item.div.nama_divisi }}</h2>
+            <div class="row" style="gap:10px">
+              <a class="div-btn-outline" id="divEditBtn" href="{{ url_for('edit_division', id=first_item.div.id) }}">Edit divisi</a>
+              <button type="button" class="div-btn-primary" id="openTambahAnggota">+ Tambah anggota</button>
+            </div>
+          </div>
+
+          <div class="div-stats">
+            <div><small>Kepala divisi</small><b id="divKepala">-</b></div>
+            <div><small>Jumlah anggota</small><b id="divJumlahAnggota">0</b></div>
+            <div><small>Program periode ini</small><b id="divJumlahProgram">{{ first_item.prog_cnt }}</b></div>
+          </div>
+
+          <div class="tw">
+            <table class="div-table">
+              <thead>
+                <tr><th>Anggota</th><th>Jabatan</th><th>Peran akses</th><th>Aksi</th></tr>
+              </thead>
+              <tbody id="divMemberBody"></tbody>
+            </table>
+          </div>
+
+          <div class="div-foot-note">
+            Anggota dipilih dari data anggota organisasi. Satu anggota bisa berpindah divisi antar periode.
           </div>
         </div>
-
-        <div class="div-stats">
-          <div><small>Kepala divisi</small><b id="divKepala">-</b></div>
-          <div><small>Jumlah anggota</small><b id="divJumlahAnggota">0</b></div>
-          <div><small>Program periode ini</small><b id="divJumlahProgram">{{ first_item.prog_cnt }}</b></div>
-        </div>
-
-        <div class="tw">
-          <table class="div-table">
-            <thead>
-              <tr><th>Anggota</th><th>Jabatan</th><th>Peran akses</th><th>Aksi</th></tr>
-            </thead>
-            <tbody id="divMemberBody"></tbody>
-          </table>
-        </div>
-
-        <div class="div-foot-note">
-          Anggota dipilih dari data anggota organisasi. Satu anggota bisa berpindah divisi antar periode.
-        </div>
+        <p class="div-search-empty" id="divSearchEmpty" hidden>Tidak ditemukan divisi atau anggota yang cocok dengan pencarian.</p>
       </div>
     </div>
 
@@ -903,13 +908,14 @@
   <div class="rec-layout">
     <div class="rec-list">
       {% for rec in ns.recommendations %}
-        <article class="rec-card js-rec-card" data-rec-id="{{ rec.id }}">
+        {% set decision = {'accepted': ('Diterima', 's-kuat'), 'rejected': ('Ditolak', 's-risiko'), 'pending': ('Menunggu keputusan', 's-menunggu')}.get(rec.status, ('Menunggu keputusan', 's-menunggu')) %}
+        <article class="rec-card" data-rec-id="{{ rec.id }}" data-state="{{ rec.status }}">
           <div class="rec-card-head">
             <div class="rec-meta">
               <span class="bd {{ rec.cls }}">{{ rec.prio }}</span>
               <span class="rec-division">Divisi: <b>{{ rec.divisi }}</b></span>
             </div>
-            <span class="bd s-menunggu js-rec-state" aria-live="polite">Menunggu keputusan</span>
+            <span class="bd {{ decision[1] }}" aria-live="polite">{{ decision[0] }}</span>
           </div>
 
           <div class="rec-card-body">
@@ -924,11 +930,12 @@
             </div>
           </div>
 
-          <div class="rec-actions" aria-label="Tindakan rekomendasi">
-            <button type="button" class="rec-action rec-action-accept js-rec-act" data-action="terima">Terima rekomendasi</button>
+          <form class="rec-actions rec-action-form" method="post" action="{{ url_for('set_recommendation_decision', id=rec.id) }}" aria-label="Tindakan rekomendasi">
+            <input type="hidden" name="period_id" value="{{ ns.selected_period_id or '' }}">
+            <button type="submit" name="decision" value="accepted" class="rec-action rec-action-accept">Terima rekomendasi</button>
             <a class="rec-action rec-action-draft" href="#program" onclick="document.getElementById('progNamaInput').value = {{ (rec.proker_nama ~ ' (Lanjutan)')|tojson }}; document.getElementById('progNamaInput').focus();">Buat draf program</a>
-            <button type="button" class="rec-action rec-action-reject js-rec-act" data-action="tolak">Tolak rekomendasi</button>
-          </div>
+            <button type="submit" name="decision" value="rejected" class="rec-action rec-action-reject">Tolak rekomendasi</button>
+          </form>
         </article>
       {% else %}
         <div class="rec-empty">
@@ -945,15 +952,15 @@
       <div class="rec-summary-list">
         <div class="rec-summary-item">
           <span><i class="rec-dot rec-dot-accepted"></i>Diterima</span>
-          <b id="recCountTerima">0</b>
+          <b>{{ ns.recommendations|selectattr('status', 'equalto', 'accepted')|list|length }}</b>
         </div>
         <div class="rec-summary-item">
           <span><i class="rec-dot rec-dot-waiting"></i>Menunggu keputusan</span>
-          <b id="recCountWait">{{ ns.recommendations|length }}</b>
+          <b>{{ ns.recommendations|selectattr('status', 'equalto', 'pending')|list|length }}</b>
         </div>
         <div class="rec-summary-item">
           <span><i class="rec-dot rec-dot-rejected"></i>Ditolak</span>
-          <b id="recCountTolak">0</b>
+          <b>{{ ns.recommendations|selectattr('status', 'equalto', 'rejected')|list|length }}</b>
         </div>
       </div>
       <p class="rec-summary-note">Rekomendasi yang diterima dapat menjadi acuan penyusunan program kerja pada periode baru.</p>
@@ -1256,6 +1263,8 @@ if (periodeModal) {
   const jmlAnggotaEl = document.getElementById('divJumlahAnggota');
   const jmlProgramEl = document.getElementById('divJumlahProgram');
   const editBtn = document.getElementById('divEditBtn');
+  const detailContentEl = document.getElementById('divDetailContent');
+  const searchEmptyEl = document.getElementById('divSearchEmpty');
   const bodyEl = document.getElementById('divMemberBody');
   const divIdInput = document.getElementById('anggotaDivisionId');
   const anggotaForm = document.getElementById('anggotaForm');
@@ -1315,6 +1324,8 @@ if (periodeModal) {
 
   function renderDivisi(tab) {
     tabs.forEach(t => t.classList.toggle('is-active', t === tab));
+    if (detailContentEl) detailContentEl.hidden = false;
+    if (searchEmptyEl) searchEmptyEl.hidden = true;
     currentDivId = tab.dataset.divId;
     sessionStorage.setItem(DIV_KEY, String(currentDivId));
 
@@ -1390,6 +1401,22 @@ if (periodeModal) {
 
   tabs.forEach(tab => tab.addEventListener('click', () => renderDivisi(tab)));
 
+  const searchEl = document.getElementById('globalSearch');
+  searchEl?.addEventListener('input', () => {
+    const query = searchEl.value.trim();
+    const visibleTabs = tabs.filter(tab => !tab.hidden);
+    if (query && !visibleTabs.length) {
+      if (detailContentEl) detailContentEl.hidden = true;
+      if (searchEmptyEl) searchEmptyEl.hidden = false;
+      return;
+    }
+
+    if (query && visibleTabs.length) {
+      const activeTab = visibleTabs.find(tab => String(tab.dataset.divId) === String(currentDivId));
+      renderDivisi(activeTab || visibleTabs[0]);
+    }
+  });
+
   const savedDivId = sessionStorage.getItem(DIV_KEY);
   const initialTab = tabs.find(t => String(t.dataset.divId) === String(savedDivId)) || tabs[0];
   renderDivisi(initialTab);
@@ -1451,41 +1478,5 @@ if (periodeModal) {
   });
 })();
 
-(function initRekomendasi(){
-  const cards = [...document.querySelectorAll('.js-rec-card')];
-  if (!cards.length) return;
-  const elTerima = document.getElementById('recCountTerima');
-  const elWait = document.getElementById('recCountWait');
-  const elTolak = document.getElementById('recCountTolak');
-
-  function updateSummary() {
-    let terima = 0, tolak = 0, wait = 0;
-    cards.forEach(c => {
-      const st = c.dataset.state || 'wait';
-      if (st === 'terima') terima++;
-      else if (st === 'tolak') tolak++;
-      else wait++;
-    });
-    if (elTerima) elTerima.textContent = String(terima);
-    if (elWait) elWait.textContent = String(wait);
-    if (elTolak) elTolak.textContent = String(tolak);
-  }
-
-  cards.forEach(card => {
-    card.dataset.state = 'wait';
-    const badge = card.querySelector('.js-rec-state');
-    card.querySelectorAll('.js-rec-act').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const act = btn.dataset.action;
-        card.dataset.state = act;
-        if (badge) {
-          badge.textContent = act === 'terima' ? 'Diterima' : 'Ditolak';
-          badge.className = 'bd js-rec-state ' + (act === 'terima' ? 's-kuat' : 's-risiko');
-        }
-        updateSummary();
-      });
-    });
-  });
-})();
 </script>
 {% endblock %}

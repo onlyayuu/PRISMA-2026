@@ -192,6 +192,7 @@ td{padding:10px;border-top:1px solid var(--line)}
 #divisi .div-table tr:last-child td{border-bottom:0}
 #divisi .div-user{display:flex;align-items:center;gap:12px}
 #divisi .div-avatar{width:36px;height:36px;border-radius:999px;background:#e4e7eb;color:#2f3b48;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+#divisi .div-search-empty{margin:0;color:var(--div-muted);font-size:14px;line-height:1.6;text-align:center}
 #divisi .role-pill{display:inline-block;border-radius:999px;padding:4px 12px;font-size:12.5px;font-weight:600}
 #divisi .role-kepala{background:#ece5d5;color:#5b4b2b}
 #divisi .role-anggota{background:#eef1f4;color:#3d4a57}
@@ -227,6 +228,7 @@ td{padding:10px;border-top:1px solid var(--line)}
 #rekomendasi .rec-source span{color:var(--ink2)}
 #rekomendasi .rec-source a{color:var(--pri);font-weight:600;text-underline-offset:3px;overflow-wrap:anywhere}
 #rekomendasi .rec-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#rekomendasi .rec-action-form input[type=hidden]{display:none}
 #rekomendasi .rec-action{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surf);color:var(--ink);font:inherit;font-size:12.5px;font-weight:600;line-height:1.35;text-align:center;text-decoration:none;cursor:pointer;transition:background .16s ease,border-color .16s ease,color .16s ease}
 #rekomendasi .rec-action-accept{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}
 #rekomendasi .rec-action-accept:hover{background:var(--pri-h);border-color:var(--pri-h);color:var(--on-pri)}

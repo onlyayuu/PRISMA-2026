@@ -64,6 +64,24 @@ class programs(db.Model):
 
     period = db.relationship("periods", backref="program")
     division = db.relationship("divisions", backref="program")
+    recommendation_decision = db.relationship(
+        "recommendation_decisions",
+        back_populates="program",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+
+class recommendation_decisions(db.Model):
+    __tablename__ = "recommendation_decisions"
+    program_id = db.Column(
+        db.Integer,
+        db.ForeignKey("programs.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    status = db.Column(db.String(20), nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+
+    program = db.relationship("programs", back_populates="recommendation_decision")
 
 class evaluations(db.Model):
     __tablename__ = "evaluations"
