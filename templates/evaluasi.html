@@ -249,6 +249,23 @@
     .ev-stats { grid-template-columns: 1fr; }
     .ev-grid { grid-template-columns: 1fr; }
     .ev-2col { grid-template-columns: 1fr; }
+    .ev-card, .ev-modal { min-width: 0; }
+    .ev-table { min-width: 600px; }
+    .ev-modal-backdrop { overflow-y: auto; align-items: flex-start; }
+    .ev-modal { margin: auto 0; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); }
+  }
+  @media (max-width: 560px) {
+    .ev-head { flex-direction: column; }
+    .ev-head h1 { font-size: 24px; }
+    .ev-card { padding: 14px; }
+    .ev-modal-backdrop { padding: 10px; }
+    .ev-modal { padding: 16px 14px; max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); }
+    .ev-modal-head { gap: 8px; }
+    .ev-ringkasan-top { align-items: flex-start; flex-direction: column; }
+    .ev-dropzone { align-items: stretch; flex-direction: column; }
+    .ev-dropzone input { max-width: 100%; }
+    .ev-actions { display: grid; grid-template-columns: 1fr; }
+    .ev-actions button { width: 100%; }
   }
 </style>
 

@@ -234,7 +234,6 @@ def dashboard():
     )
 
 
-# === PERIODS ===
 @app.route('/periods', methods=['POST'])
 @login_required
 def create_period():
@@ -348,7 +347,6 @@ def delete_period(id):
     )
 
 
-# === DIVISIONS ===
 @app.route('/divisions', methods=['POST'])
 @login_required
 def create_division():
@@ -402,7 +400,6 @@ def delete_division(id):
     )
 
 
-# === DIVISION MEMBERS ===
 @app.route('/divisions/members/create', methods=['POST'])
 @login_required
 def create_division_member():
@@ -481,8 +478,6 @@ def delete_division_member(id):
         return redirect(url_for('dashboard', period_id=pid) + '#divisi')
     return redirect(url_for('dashboard') + '#divisi')
 
-
-# === PROGRAMS ===
 @app.route('/programs', methods=['POST'])
 @login_required
 def create_program():
@@ -611,7 +606,6 @@ def set_recommendation_decision(id):
     return redirect(dashboard_url + '#rekomendasi')
 
 
-# === EVALUATIONS ===
 @app.route('/evaluations', methods=['POST'])
 @login_required
 def create_evaluation():
