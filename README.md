@@ -86,6 +86,7 @@ pip install -r requirements.txt
 # 5. Jalankan aplikasi Flask
 python app.py
 Akses aplikasi melalui browser di http://127.0.0.1:5000.
+```
 
 ## 7. Pengujian Fungsional
 
